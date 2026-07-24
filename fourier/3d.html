@@ -4,89 +4,28 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Fourier Transform — Winding Machine</title>
+<link rel="stylesheet" href="../flux.css">
 <style>
   :root{
-    --ink:#0f1b2d; --paper:#0c1420; --panel:#121d2c; --line:#243345;
-    --muted:#8295a8; --constraint:#1ab7b7; --max:#34d399; --min:#60a5fa;
-    --hot:#fb3b6b; --amber:#e8a33d;
+    --ink:#e9eef3; --muted:#8295a8; --panel:#121d2c; --line:#243345;
+    --accent:#1ab7b7; --title-accent:#e8a33d; --hot:#fb3b6b;
+    --constraint:#1ab7b7; --max:#34d399; --min:#60a5fa; --amber:#e8a33d;
   }
-  *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%}
-  body{
-    background:radial-gradient(120% 90% at 75% -10%, #16243a 0%, var(--paper) 60%) fixed;
-    color:#e9eef3; font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
-    display:flex; justify-content:center; padding:clamp(12px,2.4vw,32px);
-    -webkit-font-smoothing:antialiased;
-  }
-  .wrap{width:100%; max-width:1120px; display:grid;
-    grid-template-columns:minmax(0,1.4fr) minmax(248px,.92fr); gap:clamp(14px,2vw,28px)}
-  header{grid-column:1/-1}
-  .eyebrow{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11px;
-    letter-spacing:.22em; text-transform:uppercase; color:var(--constraint);
-    display:flex; align-items:center; gap:.7em}
-  .eyebrow::before{content:""; width:26px; height:1px; background:var(--constraint)}
-  h1{font-size:clamp(24px,4vw,38px); font-weight:600; line-height:1.05;
-    letter-spacing:-.01em; margin:.3em 0 .22em}
-  h1 em{font-style:italic; color:var(--amber)}
-  .lede{font-size:14.5px; color:var(--muted); max-width:66ch; line-height:1.5}
-
-  .stage{position:relative; border:1px solid var(--line); border-radius:14px;
-    overflow:hidden; background:#0a121d; min-height:420px;
-    box-shadow:0 20px 50px -30px rgba(0,0,0,.8)}
-  #gl{display:block; width:100%; height:520px; touch-action:none; cursor:grab}
+  .eyebrow{color:var(--accent)}
+  #gl{height:520px; cursor:grab}
   #gl.drag{cursor:grabbing}
-  .hint{position:absolute; left:14px; bottom:12px; font-family:"SF Mono",ui-monospace,Menlo,monospace;
-    font-size:10.5px; letter-spacing:.04em; color:#5f7488; pointer-events:none}
-
-  .panel{display:flex; flex-direction:column; gap:14px}
-  .card{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:15px 16px}
-  .card h2{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:10.5px;
-    letter-spacing:.18em; text-transform:uppercase; color:var(--muted); font-weight:500; margin-bottom:11px}
-  .readout{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12.5px}
-  .row{display:flex; justify-content:space-between; align-items:baseline; padding:5px 0}
-  .row+.row{border-top:1px dashed var(--line)}
-  .row .k{color:var(--muted)} .row .v{font-variant-numeric:tabular-nums; font-weight:600}
+  .stage{min-height:420px}
   .v.lam{color:var(--min)} .v.mag{color:var(--amber)}
-
   .spectrum{margin-top:4px}
   #spec{display:block; width:100%; height:auto; border-radius:8px; background:#0c1622}
-
-  .legend{display:flex; flex-direction:column; gap:8px; font-size:12.5px}
-  .legend .item{display:flex; align-items:center; gap:9px; line-height:1.25}
+  .legend{gap:8px; font-size:12.5px}
   .sw{width:14px; height:0; border-top-width:3px; border-top-style:solid; flex:none; border-radius:2px}
   .sw.dot{height:11px; width:11px; border-top:0; border-radius:50%}
-  .legend code{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11.5px; color:#cdd9e4}
-  .legend .sub{color:var(--muted)}
-
-  .controls{display:flex; flex-direction:column; gap:12px}
-  .ctl label{display:flex; justify-content:space-between; align-items:baseline;
-    font-size:12px; color:var(--muted); margin-bottom:5px;
-    font-family:"SF Mono",ui-monospace,Menlo,monospace}
-  .ctl label b{color:#e9eef3; font-weight:600}
-  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:3px;
-    background:#26384c; border-radius:3px; outline:none}
-  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:15px; height:15px;
-    border-radius:50%; background:#e9eef3; cursor:pointer; border:2px solid var(--panel)}
-  input[type=range]::-moz-range-thumb{width:15px; height:15px; border-radius:50%;
-    background:#e9eef3; cursor:pointer; border:2px solid var(--panel)}
-  .btns{display:flex; gap:8px; flex-wrap:wrap}
-  .btn{flex:1; min-width:70px; appearance:none; border:1px solid var(--constraint);
-    background:transparent; color:var(--constraint); font-family:"SF Mono",ui-monospace,Menlo,monospace;
-    font-size:11px; letter-spacing:.03em; padding:9px 8px; border-radius:8px; cursor:pointer;
-    text-transform:uppercase; transition:background .15s,color .15s}
-  .btn:hover{background:var(--constraint); color:#06141a}
-  .btn.alt{border-color:var(--muted); color:var(--muted)}
-  .btn.alt:hover{background:var(--muted); color:#0c1420}
-
-  .foot{grid-column:1/-1; font-size:12.5px; color:var(--muted); line-height:1.55;
-    border-top:1px solid var(--line); padding-top:13px; max-width:88ch}
-  .foot b{color:#e9eef3; font-weight:600}
-  .kbd{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11px;
-    border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:1px 5px}
-  @media(max-width:780px){.wrap{grid-template-columns:1fr}.panel{order:2}#gl{height:440px}}
+  .legend code{color:#cdd9e4}
+  @media(max-width:780px){#gl{height:440px}}
 </style>
 </head>
-<body>
+<body class="flux-dark">
 <div class="wrap">
   <header>
     <div class="eyebrow">Fourier transform · 3D</div>
@@ -150,6 +89,7 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../flux.js"></script>
 <script>
 (function(){
   const canvas = document.getElementById('gl');

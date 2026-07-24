@@ -4,125 +4,21 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Fourier Series — Epicycles</title>
+<link rel="stylesheet" href="../flux.css">
 <style>
   :root{
-    --ink:#0f1b2d;
-    --paper:#eef2f4;
-    --grid:#d6dee3;
-    --constraint:#0b6e6e;     /* teal — the rotating harmonic vectors */
-    --objgrad:#c2410c;        /* burnt orange — the partial-sum trace */
-    --congrad:#1d4ed8;        /* blue — accents */
-    --aligned:#15803d;        /* green */
-    --muted:#5b6b7a;
-    --hot:#e11d48;
+    --ink:#0f1b2d; --paper:#eef2f4; --grid:#d6dee3; --muted:#5b6b7a;
+    --accent:#0b6e6e;
+    --constraint:#0b6e6e; --objgrad:#c2410c; --congrad:#1d4ed8;
+    --aligned:#15803d; --hot:#e11d48;
   }
-  *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%}
-  body{
-    background:radial-gradient(120% 80% at 80% -10%, #f6f9fa 0%, var(--paper) 55%) fixed;
-    color:var(--ink);
-    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
-    display:flex; justify-content:center; align-items:flex-start;
-    padding:clamp(14px,3vw,40px);
-    -webkit-font-smoothing:antialiased;
-  }
-  .wrap{
-    width:100%; max-width:1120px;
-    display:grid; grid-template-columns:minmax(0,1.32fr) minmax(260px,1fr);
-    gap:clamp(16px,2.4vw,34px);
-  }
-  header{grid-column:1/-1; margin-bottom:2px}
-  .eyebrow{
-    font-family:"SF Mono",ui-monospace,"Cascadia Mono",Menlo,monospace;
-    font-size:11.5px; letter-spacing:.22em; text-transform:uppercase;
-    color:var(--muted); display:flex; align-items:center; gap:.7em;
-  }
-  .eyebrow::before{content:""; width:26px; height:1px; background:var(--muted)}
-  h1{
-    font-size:clamp(26px,4.4vw,40px); font-weight:600; line-height:1.04;
-    letter-spacing:-.01em; margin:.28em 0 .2em;
-  }
-  h1 em{font-style:italic; color:var(--constraint)}
-  .lede{font-size:15px; color:var(--muted); max-width:64ch; line-height:1.5}
-
-  .stage{
-    position:relative; background:#fbfdfd; border:1px solid var(--grid);
-    border-radius:14px; overflow:hidden;
-    box-shadow:0 1px 0 #fff inset, 0 18px 40px -28px rgba(15,27,45,.5);
-  }
-  svg{display:block; width:100%; height:auto}
   .divider{stroke:var(--grid); stroke-dasharray:3 5}
-
-  .panel{display:flex; flex-direction:column; gap:16px}
-  .card{
-    background:#fbfdfd; border:1px solid var(--grid); border-radius:12px;
-    padding:16px 17px;
-  }
-  .card h2{
-    font-family:"SF Mono",ui-monospace,Menlo,monospace;
-    font-size:11px; letter-spacing:.18em; text-transform:uppercase;
-    color:var(--muted); font-weight:500; margin-bottom:12px;
-  }
-  .readout{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:13px}
-  .row{display:flex; justify-content:space-between; align-items:baseline; padding:5px 0}
-  .row+.row{border-top:1px dashed var(--grid)}
-  .row .k{color:var(--muted)}
-  .row .v{font-variant-numeric:tabular-nums; font-weight:600}
   .v.lam{color:var(--congrad)}
   .v.err{color:var(--hot)}
-
-  .legend{display:flex; flex-direction:column; gap:9px; font-size:13px}
-  .legend .item{display:flex; align-items:center; gap:9px; line-height:1.3}
-  .swatch{width:15px; height:0; border-top-width:3px; border-top-style:solid; flex:none; border-radius:2px}
-  .swatch.dashed{border-top-style:dashed}
-  .swatch.dot{height:11px; width:11px; border-top:0; border-radius:50%}
-  .legend code{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12px; color:var(--ink)}
-  .legend .sub{color:var(--muted)}
-
-  .controls{display:flex; flex-direction:column; gap:13px}
-  .ctl label{
-    display:flex; justify-content:space-between; align-items:baseline;
-    font-size:12.5px; color:var(--muted); margin-bottom:5px;
-    font-family:"SF Mono",ui-monospace,Menlo,monospace; letter-spacing:.02em;
-  }
-  .ctl label b{color:var(--ink); font-weight:600}
-  input[type=range]{
-    -webkit-appearance:none; appearance:none; width:100%; height:3px;
-    background:var(--grid); border-radius:3px; outline:none;
-  }
-  input[type=range]::-webkit-slider-thumb{
-    -webkit-appearance:none; width:16px; height:16px; border-radius:50%;
-    background:var(--ink); cursor:pointer; border:2px solid #fbfdfd;
-    box-shadow:0 1px 4px rgba(0,0,0,.3);
-  }
-  input[type=range]::-moz-range-thumb{
-    width:16px; height:16px; border-radius:50%; background:var(--ink);
-    cursor:pointer; border:2px solid #fbfdfd;
-  }
-  .btns{display:flex; gap:8px; flex-wrap:wrap}
-  .btn{
-    flex:1; min-width:78px; appearance:none; border:1px solid var(--constraint);
-    background:transparent; color:var(--constraint); font-family:"SF Mono",ui-monospace,Menlo,monospace;
-    font-size:11.5px; letter-spacing:.03em; padding:8px 8px; border-radius:8px; cursor:pointer;
-    text-transform:uppercase; transition:background .15s,color .15s;
-  }
-  .btn:hover{background:var(--constraint); color:#fff}
-  .btn.active{background:var(--constraint); color:#fff}
-  .btn.alt{border-color:var(--muted); color:var(--muted); flex:none}
-  .btn.alt:hover{background:var(--muted); color:#fff}
-  .foot{
-    grid-column:1/-1; font-size:12.5px; color:var(--muted); line-height:1.55;
-    border-top:1px solid var(--grid); padding-top:14px; max-width:84ch;
-  }
-  .foot b{color:var(--ink); font-weight:600}
-  @media(max-width:760px){
-    .wrap{grid-template-columns:1fr}
-    .panel{order:2}
-  }
-  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+  .btn.alt{flex:none}
 </style>
 </head>
-<body>
+<body class="flux-light">
 <div class="wrap">
   <header>
     <div class="eyebrow">Fourier series · rotating vectors</div>
@@ -185,6 +81,7 @@
   </p>
 </div>
 
+<script src="../flux.js"></script>
 <script>
 (function(){
   const svg = document.getElementById('viz');
@@ -196,10 +93,7 @@
   const windowRad = 4*Math.PI;             // 2 periods visible
   const pxPerRad = (traceX1-traceX0)/windowRad;
 
-  function getCSS(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
-  function mk(tag,attrs){ const e=document.createElementNS(NS,tag);
-    if(attrs) for(const k in attrs) e.setAttribute(k,attrs[k]); return e; }
-  function txt(id,s){ document.getElementById(id).textContent=s; }
+  // mk, txt, getCSS come from flux.js
 
   // ---- static layers -------------------------------------------------------
   const gDiv = mk('g'), gEpi = mk('g'), gTrace = mk('g'), gDyn = mk('g');

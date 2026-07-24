@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kalman Filter — Tracking Through Noise</title>
+<style>
+  :root{
+    --ink:#0f1b2d;
+    --paper:#eef2f4;
+    --grid:#d6dee3;
+    --truth:#0b6e6e;      /* teal — hidden true path */
+    --meas:#c2410c;       /* orange — noisy measurements */
+    --est:#1d4ed8;        /* blue — filter estimate */
+    --cov:#7c3aed;        /* violet — covariance ellipse */
+    --aligned:#15803d;
+    --muted:#5b6b7a;
+    --hot:#e11d48;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(120% 80% at 80% -10%, #f6f9fa 0%, var(--paper) 55%) fixed;
+    color:var(--ink);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    display:flex; justify-content:center; align-items:flex-start;
+    padding:clamp(14px,3vw,40px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{width:100%; max-width:1080px;
+    display:grid; grid-template-columns:minmax(0,1.32fr) minmax(260px,1fr);
+    gap:clamp(16px,2.4vw,34px)}
+  header{grid-column:1/-1; margin-bottom:2px}
+  .eyebrow{font-family:"SF Mono",ui-monospace,"Cascadia Mono",Menlo,monospace;
+    font-size:11.5px; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--muted); display:flex; align-items:center; gap:.7em}
+  .eyebrow::before{content:""; width:26px; height:1px; background:var(--muted)}
+  h1{font-size:clamp(26px,4.4vw,40px); font-weight:600; line-height:1.04; letter-spacing:-.01em; margin:.28em 0 .2em}
+  h1 em{font-style:italic; color:var(--est)}
+  .lede{font-size:15px; color:var(--muted); max-width:64ch; line-height:1.5}
+
+  .stage{position:relative; background:#fbfdfd; border:1px solid var(--grid); border-radius:14px; overflow:hidden;
+    box-shadow:0 1px 0 #fff inset, 0 18px 40px -28px rgba(15,27,45,.5)}
+  svg{display:block; width:100%; height:auto}
+
+  .panel{display:flex; flex-direction:column; gap:16px}
+  .card{background:#fbfdfd; border:1px solid var(--grid); border-radius:12px; padding:16px 17px}
+  .card h2{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11px;
+    letter-spacing:.18em; text-transform:uppercase; color:var(--muted); font-weight:500; margin-bottom:12px}
+  .readout{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12.5px}
+  .row{display:flex; justify-content:space-between; align-items:baseline; padding:6px 0}
+  .row+.row{border-top:1px dashed var(--grid)}
+  .row .k{color:var(--muted)}
+  .row .v{font-variant-numeric:tabular-nums; font-weight:600}
+  .v.est{color:var(--est)} .v.phase{color:var(--cov)}
+
+  .controls{display:flex; flex-direction:column; gap:13px}
+  .ctl label{display:flex; justify-content:space-between; align-items:baseline;
+    font-size:12.5px; color:var(--muted); margin-bottom:5px;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace; letter-spacing:.02em}
+  .ctl label b{color:var(--ink); font-weight:600}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:3px;
+    background:var(--grid); border-radius:3px; outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+    background:var(--ink); cursor:pointer; border:2px solid #fbfdfd; box-shadow:0 1px 4px rgba(0,0,0,.3)}
+  input[type=range]::-moz-range-thumb{width:16px; height:16px; border-radius:50%; background:var(--ink);
+    cursor:pointer; border:2px solid #fbfdfd}
+  .btns{display:flex; gap:8px; flex-wrap:wrap}
+  .btn{flex:1; min-width:80px; appearance:none; border:1px solid var(--est); background:transparent;
+    color:var(--est); font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11.5px;
+    letter-spacing:.03em; padding:9px 8px; border-radius:8px; cursor:pointer; text-transform:uppercase;
+    transition:background .15s,color .15s}
+  .btn:hover{background:var(--est); color:#fff}
+  .btn.alt{border-color:var(--muted); color:var(--muted)}
+  .btn.alt:hover{background:var(--muted); color:#fff}
+  .toggle{display:flex; align-items:center; gap:9px; font-size:12.5px; color:var(--muted);
+    font-family:"SF Mono",ui-monospace,Menlo,monospace; cursor:pointer; user-select:none}
+  .toggle input{accent-color:var(--truth); width:15px; height:15px}
+
+  .legend{display:flex; flex-direction:column; gap:9px; font-size:13px}
+  .legend .item{display:flex; align-items:center; gap:9px; line-height:1.3}
+  .swatch{width:15px; height:0; border-top-width:3px; border-top-style:solid; flex:none; border-radius:2px}
+  .swatch.dot{height:11px; width:11px; border-top:0; border-radius:50%}
+  .swatch.ring{height:13px; width:13px; border-top:0; border-radius:50%; border:2px solid var(--cov)}
+  .legend code{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12px; color:var(--ink)}
+  .legend .sub{color:var(--muted)}
+  .foot{grid-column:1/-1; font-size:12.5px; color:var(--muted); line-height:1.55;
+    border-top:1px solid var(--grid); padding-top:14px; max-width:84ch}
+  .foot b{color:var(--ink); font-weight:600}
+  @media(max-width:760px){.wrap{grid-template-columns:1fr}.panel{order:2}}
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Kalman filter · estimation</div>
+    <h1>Finding the signal by <em>trusting less</em>.</h1>
+    <p class="lede">A sensor gives you a noisy dot every tick — the true position is somewhere in the cloud, never exactly where you measured. A <b>Kalman filter</b> fuses two beliefs at each step: where its motion model <i>predicted</i> the object would be, and where the new measurement <i>says</i> it is. It weighs them by how much it trusts each, and the result tracks the truth far better than the raw measurements ever could.</p>
+  </header>
+
+  <div class="stage">
+    <svg id="viz" viewBox="0 0 620 520" aria-label="A true path, scattered noisy measurements, and a smooth Kalman estimate with an uncertainty ellipse"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>State</h2>
+      <div class="readout">
+        <div class="row"><span class="k">tick</span><span class="v" id="r-t">0</span></div>
+        <div class="row"><span class="k">phase</span><span class="v phase" id="r-phase">—</span></div>
+        <div class="row"><span class="k">uncertainty √tr P<sub>pos</sub></span><span class="v" id="r-unc">—</span></div>
+        <div class="row"><span class="k">estimate error</span><span class="v est" id="r-err">—</span></div>
+        <div class="row"><span class="k">raw meas. error</span><span class="v" id="r-merr">—</span></div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Controls</h2>
+      <div class="ctl">
+        <label for="s-R"><span>measurement noise</span><b id="l-R">0.35</b></label>
+        <input type="range" id="s-R" min="0.05" max="0.9" step="0.01" value="0.35">
+      </div>
+      <div class="ctl">
+        <label for="s-Q"><span>process noise</span><b id="l-Q">0.02</b></label>
+        <input type="range" id="s-Q" min="0.001" max="0.2" step="0.001" value="0.02">
+      </div>
+      <div class="btns">
+        <button class="btn" id="play">Pause</button>
+        <button class="btn alt" id="restart">Restart</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="showTruth" checked> show hidden true path</label>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="item"><span class="swatch" style="border-top-color:var(--truth)"></span><div><code>true path</code> <span class="sub">— the hidden ground truth</span></div></div>
+        <div class="item"><span class="swatch dot" style="background:var(--meas)"></span><div><code>measurements</code> <span class="sub">— noisy sensor dots</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--est)"></span><div><code>estimate</code> <span class="sub">— the filtered track</span></div></div>
+        <div class="item"><span class="swatch ring"></span><div><code>covariance</code> <span class="sub">— 2σ uncertainty ellipse</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    Each tick runs two steps. <b>Predict:</b> push the estimate forward with a constant-velocity model, <b>x ← Fx</b>, and let the uncertainty grow, <b>P ← FPFᵀ + Q</b> — with no new data the ellipse swells. <b>Update:</b> a measurement <b>z</b> arrives; the filter forms the <b>Kalman gain K</b>, which is large when the estimate is shakier than the sensor and small when it's more confident, then nudges the estimate toward the measurement by <b>K</b> and shrinks the ellipse. Turn <b>measurement noise</b> up and the filter leans on its model, smoothing hard but lagging; turn it down and it snaps to every dot. That single trade-off — model versus measurement — is the whole idea, and it's what fuses GPS with an accelerometer in your phone, tracks aircraft on radar, and keeps a robot localized as it drives.
+  </p>
+</div>
+
+<script>
+(function(){
+  const svg=document.getElementById('viz');
+  const NS='http://www.w3.org/2000/svg';
+  const W=620, H=520;
+  // world coords roughly [-5,5] x [-4,4]
+  const cx=W/2, cy=H/2, scale=52;
+  const SX=x=>cx+x*scale, SY=y=>cy-y*scale;
+
+  function getCSS(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function mk(tag,a){ const e=document.createElementNS(NS,tag); if(a) for(const k in a) e.setAttribute(k,a[k]); return e; }
+  function txt(id,s){ document.getElementById(id).textContent=s; }
+  function randn(){ let u=0,v=0; while(u===0)u=Math.random(); while(v===0)v=Math.random();
+    return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+
+  // ---- layers ------------------------------------------------------------
+  const gGrid=mk('g'), gTruth=mk('g'), gMeas=mk('g'), gEst=mk('g'), gDyn=mk('g');
+  svg.append(gGrid,gTruth,gMeas,gEst,gDyn);
+  (function grid(){ for(let i=-6;i<=6;i++){
+    gGrid.append(mk('line',{x1:SX(i),y1:0,x2:SX(i),y2:H,stroke:'#eef3f5','stroke-width':1}));
+    gGrid.append(mk('line',{x1:0,y1:SY(i),x2:W,y2:SY(i),stroke:'#eef3f5','stroke-width':1})); }
+  })();
+
+  const truthPath=mk('path',{fill:'none',stroke:getCSS('--truth'),'stroke-width':2,'stroke-dasharray':'2 4','opacity':.8});
+  gTruth.append(truthPath);
+  const estPath=mk('path',{fill:'none',stroke:getCSS('--est'),'stroke-width':2.4,'stroke-linecap':'round','stroke-linejoin':'round'});
+  gEst.append(estPath);
+  const covEllipse=mk('ellipse',{fill:getCSS('--cov'),'fill-opacity':.10,stroke:getCSS('--cov'),'stroke-width':1.6,'stroke-opacity':.75});
+  const truthDot=mk('circle',{r:5,fill:getCSS('--truth'),stroke:'#fff','stroke-width':1.5});
+  const estDot=mk('circle',{r:5.5,fill:getCSS('--est'),stroke:'#fff','stroke-width':2});
+  const measDot=mk('circle',{r:4,fill:getCSS('--meas'),stroke:'#fff','stroke-width':1.2});
+  gDyn.append(covEllipse, truthDot, measDot, estDot);
+
+  // ---- true trajectory (a smooth lissajous-ish curve) --------------------
+  const dt=1.0;
+  function truePos(t){
+    return [ 3.4*Math.cos(0.11*t) , 2.6*Math.sin(0.17*t + 0.6) ];
+  }
+
+  // ---- filter state (4D: x,y,vx,vy) --------------------------------------
+  let Rnoise=0.35, Qnoise=0.02;
+  // matrices as arrays
+  const F=[[1,0,dt,0],[0,1,0,dt],[0,0,1,0],[0,0,0,1]];
+  const Hm=[[1,0,0,0],[0,1,0,0]];
+  function Qmat(){ const q=Qnoise;
+    return [[q,0,0,0],[0,q,0,0],[0,0,q,0],[0,0,0,q]]; }
+  function Rmat(){ return [[Rnoise,0],[0,Rnoise]]; }
+
+  let x, P, t, truthPts, estPts, measPts, phase, lastErr, lastMerr;
+
+  function reset(){
+    t=0;
+    const p0=truePos(0);
+    x=[p0[0]+randn()*0.6, p0[1]+randn()*0.6, 0, 0];
+    P=[[1.5,0,0,0],[0,1.5,0,0],[0,0,1,0],[0,0,0,1]];
+    truthPts=[p0.slice()]; estPts=[[x[0],x[1]]]; measPts=[];
+    phase='init'; lastErr=0; lastMerr=0;
+    draw(); readout();
+  }
+
+  // matrix helpers -----
+  function matMul(A,B){ const n=A.length,m=B[0].length,k=B.length; const C=[];
+    for(let i=0;i<n;i++){ C[i]=[]; for(let j=0;j<m;j++){ let s=0; for(let r=0;r<k;r++) s+=A[i][r]*B[r][j]; C[i][j]=s; } } return C; }
+  function matT(A){ const n=A.length,m=A[0].length,C=[]; for(let j=0;j<m;j++){ C[j]=[]; for(let i=0;i<n;i++) C[j][i]=A[i][j]; } return C; }
+  function matAdd(A,B){ return A.map((r,i)=>r.map((v,j)=>v+B[i][j])); }
+  function matSub(A,B){ return A.map((r,i)=>r.map((v,j)=>v-B[i][j])); }
+  function matVec(A,v){ return A.map(r=>r.reduce((s,val,j)=>s+val*v[j],0)); }
+  function inv2(A){ const d=A[0][0]*A[1][1]-A[0][1]*A[1][0];
+    return [[A[1][1]/d,-A[0][1]/d],[-A[1][0]/d,A[0][0]/d]]; }
+  const I4=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+
+  function step(){
+    // ---- PREDICT ----
+    t+=1;
+    x=matVec(F,x);
+    P=matAdd(matMul(matMul(F,P),matT(F)), Qmat());
+    phase='predict';
+
+    // truth advances + a measurement is generated
+    const tp=truePos(t); truthPts.push(tp.slice());
+    const z=[tp[0]+randn()*Math.sqrt(Rnoise), tp[1]+randn()*Math.sqrt(Rnoise)];
+    measPts.push(z);
+
+    // ---- UPDATE ----
+    const y=[z[0]-x[0], z[1]-x[1]];                    // innovation
+    const S=matAdd(matMul(matMul(Hm,P),matT(Hm)), Rmat());
+    const K=matMul(matMul(P,matT(Hm)), inv2(S));       // 4x2 gain
+    x=x.map((v,i)=> v + (K[i][0]*y[0]+K[i][1]*y[1]));
+    P=matMul(matSub(I4, matMul(K,Hm)), P);
+    phase='update';
+
+    estPts.push([x[0],x[1]]);
+    if(truthPts.length>260){ truthPts.shift(); estPts.shift(); }
+    if(measPts.length>60) measPts.shift();
+
+    lastErr=Math.hypot(x[0]-tp[0], x[1]-tp[1]);
+    lastMerr=Math.hypot(z[0]-tp[0], z[1]-tp[1]);
+    draw(); readout();
+  }
+
+  // ---- covariance ellipse from P[0:2,0:2] --------------------------------
+  function ellipseParams(){
+    const a=P[0][0], b=P[0][1], c=P[1][1];
+    const tr=a+c, det=a*c-b*b, disc=Math.sqrt(Math.max(0,tr*tr/4-det));
+    const l1=tr/2+disc, l2=tr/2-disc;
+    let ex,ey; if(Math.abs(b)>1e-9){ ex=l1-c; ey=b; } else { ex=1; ey=0; }
+    const n=Math.hypot(ex,ey)||1;
+    return {r1:Math.sqrt(Math.max(0,l1)), r2:Math.sqrt(Math.max(0,l2)), ang:Math.atan2(ey/n,ex/n)};
+  }
+
+  function draw(){
+    const showT=document.getElementById('showTruth').checked;
+    truthPath.style.opacity = showT?0.8:0; truthDot.style.opacity = showT?1:0;
+    let dT=''; truthPts.forEach((p,i)=> dT+=(i===0?'M':'L')+SX(p[0]).toFixed(1)+' '+SY(p[1]).toFixed(1));
+    truthPath.setAttribute('d',dT);
+    let dE=''; estPts.forEach((p,i)=> dE+=(i===0?'M':'L')+SX(p[0]).toFixed(1)+' '+SY(p[1]).toFixed(1));
+    estPath.setAttribute('d',dE);
+
+    // measurement dots (fade older)
+    gMeas.textContent='';
+    const n=measPts.length;
+    measPts.forEach((z,i)=>{
+      const op=0.15+0.75*(i/(n||1));
+      gMeas.append(mk('circle',{cx:SX(z[0]),cy:SY(z[1]),r:3,fill:getCSS('--meas'),'fill-opacity':op}));
+    });
+
+    const tp=truthPts[truthPts.length-1], ep=estPts[estPts.length-1];
+    const lastZ=measPts[measPts.length-1];
+    truthDot.setAttribute('cx',SX(tp[0])); truthDot.setAttribute('cy',SY(tp[1]));
+    estDot.setAttribute('cx',SX(ep[0])); estDot.setAttribute('cy',SY(ep[1]));
+    if(lastZ){ measDot.setAttribute('cx',SX(lastZ[0])); measDot.setAttribute('cy',SY(lastZ[1])); measDot.style.opacity=1; }
+    else measDot.style.opacity=0;
+
+    const e=ellipseParams();
+    covEllipse.setAttribute('cx',SX(ep[0])); covEllipse.setAttribute('cy',SY(ep[1]));
+    covEllipse.setAttribute('rx',Math.max(1,2*e.r1*scale)); covEllipse.setAttribute('ry',Math.max(1,2*e.r2*scale));
+    covEllipse.setAttribute('transform',`rotate(${-e.ang*180/Math.PI} ${SX(ep[0])} ${SY(ep[1])})`);
+  }
+  function readout(){
+    txt('r-t',t);
+    const pEl=document.getElementById('r-phase');
+    pEl.textContent = phase==='predict'?'predict ↑':phase==='update'?'update ↓':'—';
+    const unc=Math.sqrt(Math.max(0,P[0][0]+P[1][1]));
+    txt('r-unc',unc.toFixed(3));
+    txt('r-err',lastErr.toFixed(3));
+    txt('r-merr',lastMerr.toFixed(3));
+  }
+
+  // ---- loop (time-based so playback speed is frame-rate independent) -----
+  let playing=true, acc=0, last=performance.now();
+  const STEP_MS=200;
+  function loop(now){
+    if(playing){ acc+=Math.min(now-last, 600); while(acc>=STEP_MS){ step(); acc-=STEP_MS; } }
+    last=now;
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // ---- UI ----------------------------------------------------------------
+  document.getElementById('s-R').addEventListener('input',e=>{ Rnoise=+e.target.value; txt('l-R',Rnoise.toFixed(2)); });
+  document.getElementById('s-Q').addEventListener('input',e=>{ Qnoise=+e.target.value; txt('l-Q',Qnoise.toFixed(3)); });
+  document.getElementById('play').addEventListener('click',e=>{ playing=!playing; e.target.textContent=playing?'Pause':'Play'; });
+  document.getElementById('restart').addEventListener('click',reset);
+  document.getElementById('showTruth').addEventListener('change',draw);
+
+  reset();
+})();
+</script>
+</body>
+</html>

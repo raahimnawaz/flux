@@ -100,33 +100,9 @@
       real time. No build step, no framework — just open a page and play.
     </p>
 
-    <!-- ===================== LAGRANGE ===================== -->
-    <section class="section">
-      <div class="sec-head"><span class="sec-num">01</span><h2>Lagrange multipliers</h2></div>
-      <p class="sec-sub">
-        At a constrained optimum, the constraint runs tangent to a level set of the objective,
-        so their gradients align: <span class="eq">∇f = λ∇g</span>. This is the geometry
-        inside every constrained robotics solver — trajectory optimization, MPC, and the KKT conditions.
-      </p>
-      <div class="cards">
-        <a class="card" href="lagrange/2d.html">
-          <div class="tag">2D <span class="dim">· contour</span></div>
-          <h3>Tangency on the contour map</h3>
-          <p>Drag a point around the constraint over the objective's contour rings. The ∇f and ∇g arrows rotate into alignment at the optimum, with a live alignment meter and snap-to-optimum.</p>
-          <span class="go">Open</span>
-        </a>
-        <a class="card" href="lagrange/3d.html">
-          <div class="tag">3D <span class="dim">· surface</span></div>
-          <h3>The constraint draped on the surface</h3>
-          <p>The objective as a surface, the constraint a ribbon draped across it. The constrained optimum is the ribbon's high point; toggle a level curve to watch it go tangent at the crest.</p>
-          <span class="go">Open</span>
-        </a>
-      </div>
-    </section>
-
     <!-- ===================== FOURIER ===================== -->
     <section class="section">
-      <div class="sec-head"><span class="sec-num">02</span><h2>Fourier transform</h2></div>
+      <div class="sec-head"><span class="sec-num">01</span><h2>Fourier transform</h2></div>
       <p class="sec-sub">
         Every periodic signal is a sum of pure rotations. Draw each frequency as a spinning vector
         and stack them, or wind a signal around a circle and watch it lean off-center exactly at its
@@ -143,6 +119,36 @@
           <div class="tag">3D <span class="dim">· winding machine</span></div>
           <h3>Wind a signal until it leans</h3>
           <p>Wrap a two-tone signal around a cylinder at a tunable frequency. When the winding hits a real frequency in the signal, the coil's center of mass lurches off-axis and the spectrum spikes.</p>
+          <span class="go">Open</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- ===================== VECTOR FIELDS ===================== -->
+    <section class="section">
+      <div class="sec-head"><span class="sec-num">02</span><h2>Vector fields &amp; flow</h2></div>
+      <p class="sec-sub">
+        A field assigns an arrow to every point — the way the state moves next. Follow the arrows and
+        you get flow: <span class="eq">ẋ = f(x)</span>. Its eigenvalues classify the fixed point;
+        its divergence and curl say whether it spreads or spins.
+      </p>
+      <div class="cards">
+        <a class="card" href="fields/2d.html">
+          <div class="tag">2D <span class="dim">· phase plane</span></div>
+          <h3>Every point tells you which way to flow</h3>
+          <p>A live linear vector field you can click to release particles into. Watch them spiral, diverge, or orbit — with the fixed point classified from the trace and determinant in real time.</p>
+          <span class="go">Open</span>
+        </a>
+        <a class="card" href="fields/3d.html">
+          <div class="tag">3D <span class="dim">· flow</span></div>
+          <h3>Let the field carry you through space</h3>
+          <p>Thousands of tracer particles swept along the field — spiralling out of a saddle-focus, orbiting a vortex, or winding forever around the two wings of the Lorenz attractor.</p>
+          <span class="go">Open</span>
+        </a>
+        <a class="card" href="fields/flux-curl.html">
+          <div class="tag">2D <span class="dim">· divergence &amp; curl</span></div>
+          <h3>Does the field spread, or spin?</h3>
+          <p>Drag a probe through the field: a ring breathes with the divergence (source or sink) while a paddlewheel turns with the curl. The whole vocabulary of vector calculus in one picture.</p>
           <span class="go">Open</span>
         </a>
       </div>
@@ -172,9 +178,73 @@
       </div>
     </section>
 
+    <!-- ===================== OPTIMIZATION ===================== -->
+    <section class="section">
+      <div class="sec-head"><span class="sec-num">04</span><h2>Optimization</h2></div>
+      <p class="sec-sub">
+        Minimizing means walking downhill — but <em>how</em> you step decides everything. Steepest
+        descent, momentum, and Newton's method all chase the same minimum with wildly different paths.
+      </p>
+      <div class="cards">
+        <a class="card" href="optimization/2d.html">
+          <div class="tag">2D <span class="dim">· descent race</span></div>
+          <h3>Three ways to roll downhill</h3>
+          <p>Race gradient descent, momentum, and Newton's method down an ill-conditioned valley from a draggable start. Watch GD zig-zag, momentum glide, and Newton cut straight to the bottom using curvature.</p>
+          <span class="go">Open</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- ===================== LAGRANGE ===================== -->
+    <section class="section">
+      <div class="sec-head"><span class="sec-num">05</span><h2>Lagrange multipliers</h2></div>
+      <p class="sec-sub">
+        Optimize with a string attached. At a constrained optimum the constraint runs tangent to a
+        level set of the objective, so their gradients align: <span class="eq">∇f = λ∇g</span> — the
+        geometry inside every constrained optimizer and the KKT conditions.
+      </p>
+      <div class="cards">
+        <a class="card" href="lagrange/2d.html">
+          <div class="tag">2D <span class="dim">· contour</span></div>
+          <h3>Tangency on the contour map</h3>
+          <p>Drag a point around the constraint over the objective's contour rings. The ∇f and ∇g arrows rotate into alignment at the optimum, with a live alignment meter and snap-to-optimum.</p>
+          <span class="go">Open</span>
+        </a>
+        <a class="card" href="lagrange/3d.html">
+          <div class="tag">3D <span class="dim">· surface</span></div>
+          <h3>The constraint draped on the surface</h3>
+          <p>The objective as a surface, the constraint a ribbon draped across it. The constrained optimum is the ribbon's high point; toggle a level curve to watch it go tangent at the crest.</p>
+          <span class="go">Open</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- ===================== CALCULUS ===================== -->
+    <section class="section">
+      <div class="sec-head"><span class="sec-num">06</span><h2>The foundations</h2></div>
+      <p class="sec-sub">
+        Underneath all of it: the two moves of calculus, and the trick of rebuilding any curve from a
+        single point. Simpler pictures, but the ideas everything else is built on.
+      </p>
+      <div class="cards">
+        <a class="card" href="calculus/derivative-integral.html">
+          <div class="tag">2D <span class="dim">· fundamental theorem</span></div>
+          <h3>Slope and area, backwards</h3>
+          <p>Slide a point along a curve: the top panel shows the tangent's slope and the shaded area so far, the bottom shows the area curve — whose slope is exactly the height above. Differentiation and integration, inverse to each other.</p>
+          <span class="go">Open</span>
+        </a>
+        <a class="card" href="calculus/taylor.html">
+          <div class="tag">2D <span class="dim">· Taylor series</span></div>
+          <h3>Rebuild a curve from one point</h3>
+          <p>Add terms to a Taylor polynomial and watch it snap onto sin, eˣ, or 1/(1−x), matching one more derivative each time — and diverging past its radius of convergence no matter how many you add.</p>
+          <span class="go">Open</span>
+        </a>
+      </div>
+    </section>
+
     <!-- ===================== EIGEN ===================== -->
     <section class="section">
-      <div class="sec-head"><span class="sec-num">04</span><h2>Eigenvectors &amp; eigenvalues</h2></div>
+      <div class="sec-head"><span class="sec-num">07</span><h2>Eigenvectors &amp; eigenvalues</h2></div>
       <p class="sec-sub">
         Most vectors get rotated by a matrix. Eigenvectors are the special directions that come out
         pointing the same way — only scaled by <span class="eq">Av = λv</span>. They run stability,
@@ -190,19 +260,18 @@
       </div>
     </section>
 
-    <!-- ===================== FIELDS ===================== -->
+    <!-- ===================== KALMAN ===================== -->
     <section class="section">
-      <div class="sec-head"><span class="sec-num">05</span><h2>Vector fields &amp; phase portraits</h2></div>
+      <div class="sec-head"><span class="sec-num">08</span><h2>Kalman filter</h2></div>
       <p class="sec-sub">
-        A dynamical system assigns an arrow to every point — the way the state moves next. Follow the
-        arrows to get trajectories; the eigenvalues of <span class="eq">ẋ = Ax</span> decide whether
-        the origin is a stable spiral, a saddle, or an orbiting center.
+        Finding the signal by trusting less. Fuse a motion model's prediction with a noisy measurement,
+        weighed by how much you trust each, and track the truth better than any raw sensor could.
       </p>
       <div class="cards">
-        <a class="card" href="fields/2d.html">
-          <div class="tag">2D <span class="dim">· phase plane</span></div>
-          <h3>Every point tells you which way to flow</h3>
-          <p>A live linear vector field you can click to release particles into. Watch them spiral, diverge, or orbit — with the fixed point classified from the trace and determinant in real time.</p>
+        <a class="card" href="kalman/2d.html">
+          <div class="tag">2D <span class="dim">· estimation</span></div>
+          <h3>Tracking through the noise</h3>
+          <p>A constant-velocity filter follows a hidden path from scattered measurements — the uncertainty ellipse swelling on each prediction and tightening on each update, the estimate staying far cleaner than the raw dots.</p>
           <span class="go">Open</span>
         </a>
       </div>
@@ -210,19 +279,9 @@
 
     <!-- ===================== ROADMAP ===================== -->
     <section class="section">
-      <div class="sec-head"><span class="sec-num">06</span><h2>Still unfolding</h2></div>
+      <div class="sec-head"><span class="sec-num">09</span><h2>Still unfolding</h2></div>
       <p class="sec-sub">A few more ideas I'd like to give the same treatment.</p>
       <div class="roadmap">
-        <div class="rm">
-          <div class="tag">Planned</div>
-          <h3>Optimization</h3>
-          <p>Gradient descent, momentum, and Newton steps racing across a loss landscape.</p>
-        </div>
-        <div class="rm">
-          <div class="tag">Planned</div>
-          <h3>Kalman filtering</h3>
-          <p>Predict–update on a noisy track: the covariance ellipse shrinking as measurements land.</p>
-        </div>
         <div class="rm">
           <div class="tag">Planned</div>
           <h3>Lie groups · SE(3)</h3>
@@ -230,8 +289,13 @@
         </div>
         <div class="rm">
           <div class="tag">Extending</div>
-          <h3>3D eigen &amp; flows</h3>
-          <p>Eigenvectors of a 3×3 map and phase portraits lifted into three dimensions.</p>
+          <h3>3D eigen</h3>
+          <p>Eigenvectors and invariant planes of a 3×3 map, lifted into three dimensions.</p>
+        </div>
+        <div class="rm">
+          <div class="tag">Planned</div>
+          <h3>Convolution</h3>
+          <p>One signal sliding across another — the operation behind filters and every CNN.</p>
         </div>
       </div>
     </section>

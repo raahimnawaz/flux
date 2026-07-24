@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Optimization — Descent on a Landscape</title>
+<style>
+  :root{
+    --ink:#0f1b2d;
+    --paper:#eef2f4;
+    --grid:#d6dee3;
+    --gd:#c2410c;          /* burnt orange — gradient descent */
+    --mom:#0b6e6e;         /* teal — momentum */
+    --newton:#1d4ed8;      /* blue — Newton */
+    --aligned:#15803d;
+    --muted:#5b6b7a;
+    --hot:#e11d48;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(120% 80% at 80% -10%, #f6f9fa 0%, var(--paper) 55%) fixed;
+    color:var(--ink);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    display:flex; justify-content:center; align-items:flex-start;
+    padding:clamp(14px,3vw,40px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{width:100%; max-width:1080px;
+    display:grid; grid-template-columns:minmax(0,1.32fr) minmax(260px,1fr);
+    gap:clamp(16px,2.4vw,34px)}
+  header{grid-column:1/-1; margin-bottom:2px}
+  .eyebrow{font-family:"SF Mono",ui-monospace,"Cascadia Mono",Menlo,monospace;
+    font-size:11.5px; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--muted); display:flex; align-items:center; gap:.7em}
+  .eyebrow::before{content:""; width:26px; height:1px; background:var(--muted)}
+  h1{font-size:clamp(26px,4.4vw,40px); font-weight:600; line-height:1.04; letter-spacing:-.01em; margin:.28em 0 .2em}
+  h1 em{font-style:italic; color:var(--mom)}
+  .lede{font-size:15px; color:var(--muted); max-width:64ch; line-height:1.5}
+
+  .stage{position:relative; background:#fbfdfd; border:1px solid var(--grid); border-radius:14px; overflow:hidden;
+    box-shadow:0 1px 0 #fff inset, 0 18px 40px -28px rgba(15,27,45,.5)}
+  svg{display:block; width:100%; height:auto; touch-action:none; cursor:grab}
+  svg.drag{cursor:grabbing}
+
+  .panel{display:flex; flex-direction:column; gap:16px}
+  .card{background:#fbfdfd; border:1px solid var(--grid); border-radius:12px; padding:16px 17px}
+  .card h2{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11px;
+    letter-spacing:.18em; text-transform:uppercase; color:var(--muted); font-weight:500; margin-bottom:12px}
+  .readout{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12.5px}
+  .row{display:flex; justify-content:space-between; align-items:baseline; padding:6px 0}
+  .row+.row{border-top:1px dashed var(--grid)}
+  .row .k{color:var(--muted); display:flex; align-items:center; gap:7px}
+  .row .v{font-variant-numeric:tabular-nums; font-weight:600}
+  .dot{width:10px; height:10px; border-radius:50%; flex:none}
+  .tag-i{font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums}
+
+  .controls{display:flex; flex-direction:column; gap:13px}
+  .ctl label{display:flex; justify-content:space-between; align-items:baseline;
+    font-size:12.5px; color:var(--muted); margin-bottom:5px;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace; letter-spacing:.02em}
+  .ctl label b{color:var(--ink); font-weight:600}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:3px;
+    background:var(--grid); border-radius:3px; outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+    background:var(--ink); cursor:pointer; border:2px solid #fbfdfd; box-shadow:0 1px 4px rgba(0,0,0,.3)}
+  input[type=range]::-moz-range-thumb{width:16px; height:16px; border-radius:50%; background:var(--ink);
+    cursor:pointer; border:2px solid #fbfdfd}
+  .btns{display:flex; gap:8px; flex-wrap:wrap}
+  .btn{flex:1; min-width:80px; appearance:none; border:1px solid var(--mom); background:transparent;
+    color:var(--mom); font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11.5px;
+    letter-spacing:.03em; padding:9px 8px; border-radius:8px; cursor:pointer; text-transform:uppercase;
+    transition:background .15s,color .15s}
+  .btn:hover{background:var(--mom); color:#fff}
+  .btn.alt{border-color:var(--muted); color:var(--muted)}
+  .btn.alt:hover{background:var(--muted); color:#fff}
+
+  .legend{display:flex; flex-direction:column; gap:9px; font-size:13px}
+  .legend .item{display:flex; align-items:center; gap:9px; line-height:1.3}
+  .swatch{width:15px; height:0; border-top-width:3px; border-top-style:solid; flex:none; border-radius:2px}
+  .legend code{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12px; color:var(--ink)}
+  .legend .sub{color:var(--muted)}
+  .foot{grid-column:1/-1; font-size:12.5px; color:var(--muted); line-height:1.55;
+    border-top:1px solid var(--grid); padding-top:14px; max-width:84ch}
+  .foot b{color:var(--ink); font-weight:600}
+  @media(max-width:760px){.wrap{grid-template-columns:1fr}.panel{order:2}}
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Optimization · descent</div>
+    <h1>Three ways to roll <em>downhill</em>.</h1>
+    <p class="lede">Minimizing a function means walking downhill on its landscape. But <i>how</i> you step matters enormously. Plain gradient descent follows the steepest slope and zig-zags down a narrow valley; momentum builds up speed and glides through; Newton's method reads the <i>curvature</i> and cuts almost straight to the bottom. Drag the start and race all three at once.</p>
+  </header>
+
+  <div class="stage">
+    <svg id="viz" viewBox="0 0 600 520" aria-label="Contour map of a loss landscape with three optimizer paths descending from a draggable start point"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>Progress</h2>
+      <div class="readout">
+        <div class="row"><span class="k"><span class="dot" style="background:var(--gd)"></span>gradient descent</span><span class="v" id="r-gd">—</span></div>
+        <div class="row"><span class="k"><span class="dot" style="background:var(--mom)"></span>momentum</span><span class="v" id="r-mom">—</span></div>
+        <div class="row"><span class="k"><span class="dot" style="background:var(--newton)"></span>Newton</span><span class="v" id="r-newton">—</span></div>
+        <div class="row"><span class="k">step</span><span class="v" id="r-iter">0</span></div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Controls</h2>
+      <div class="ctl">
+        <label for="s-lr"><span>learning rate</span><b id="l-lr">0.10</b></label>
+        <input type="range" id="s-lr" min="0.01" max="0.19" step="0.005" value="0.10">
+      </div>
+      <div class="ctl">
+        <label for="s-beta"><span>momentum &beta;</span><b id="l-beta">0.60</b></label>
+        <input type="range" id="s-beta" min="0" max="0.97" step="0.01" value="0.6">
+      </div>
+      <div class="btns">
+        <button class="btn" id="run">Run</button>
+        <button class="btn alt" id="reset">Reset</button>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:2px">Drag the ring on the landscape to move the shared start point.</p>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="item"><span class="swatch" style="border-top-color:var(--gd)"></span><div><code>gradient descent</code> <span class="sub">x ← x − η∇f</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--mom)"></span><div><code>momentum</code> <span class="sub">velocity carries through</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--newton)"></span><div><code>Newton</code> <span class="sub">x ← x − H⁻¹∇f</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    The landscape is an <b>ill-conditioned</b> bowl — a long, narrow valley — with a mild bend. <b>Gradient descent</b> only knows the local slope, so it bounces between the steep walls and crawls along the shallow floor; too large a rate and it diverges. <b>Momentum</b> accumulates a velocity that cancels the side-to-side bouncing and reinforces the downhill drift, so it glides through the valley far faster — the same trick behind the optimizers (Adam, RMSProp) that train neural networks. <b>Newton's method</b> uses the second derivative, the <b>Hessian</b>, to rescale the step by the local curvature, so it heads almost straight to the minimum in a handful of steps — powerful, but each step needs the full curvature, which is why large problems approximate it. Same landscape, same start; the only difference is how much each method knows.
+  </p>
+</div>
+
+<script>
+(function(){
+  const svg=document.getElementById('viz');
+  const NS='http://www.w3.org/2000/svg';
+  const W=600, H=520, dom=3.6;
+  const cx=W/2, cy=H/2, scale=(W/2-40)/dom;
+  const SX=x=>cx+x*scale, SY=y=>cy-y*scale;
+  const WX=px=>(px-cx)/scale, WY=py=>(cy-py)/scale;
+
+  function getCSS(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function mk(tag,a){ const e=document.createElementNS(NS,tag); if(a) for(const k in a) e.setAttribute(k,a[k]); return e; }
+  function txt(id,s){ document.getElementById(id).textContent=s; }
+
+  // ---- loss landscape: rotated ill-conditioned bowl + mild quartic -------
+  const th=25*Math.PI/180, cT=Math.cos(th), sT=Math.sin(th);
+  const kSoft=1.0, kStiff=13, cQ=0;   // rotated ill-conditioned quadratic (condition ~13)
+  // M = R^T diag(kSoft,kStiff) R  (symmetric)
+  const M00=kSoft*cT*cT+kStiff*sT*sT;
+  const M01=(kSoft-kStiff)*cT*sT;
+  const M11=kSoft*sT*sT+kStiff*cT*cT;
+  function f(x,y){
+    const q=0.5*(M00*x*x+2*M01*x*y+M11*y*y);
+    const r2=x*x+y*y;
+    return q+cQ*r2*r2;
+  }
+  function grad(x,y){
+    const r2=x*x+y*y;
+    return [ M00*x+M01*y + 4*cQ*r2*x,
+             M01*x+M11*y + 4*cQ*r2*y ];
+  }
+  function hess(x,y){
+    const r2=x*x+y*y;
+    return [[ M00+4*cQ*(r2+2*x*x), M01+8*cQ*x*y ],
+            [ M01+8*cQ*x*y,        M11+4*cQ*(r2+2*y*y) ]];
+  }
+  function inv2(A){ const d=A[0][0]*A[1][1]-A[0][1]*A[1][0];
+    return [[A[1][1]/d,-A[0][1]/d],[-A[1][0]/d,A[0][0]/d]]; }
+
+  // ---- layers ------------------------------------------------------------
+  const gGrid=mk('g'), gCont=mk('g'), gPaths=mk('g'), gDyn=mk('g');
+  svg.append(gGrid,gCont,gPaths,gDyn);
+  (function grid(){ for(let i=-3;i<=3;i++){
+    gGrid.append(mk('line',{x1:SX(i),y1:SY(-dom),x2:SX(i),y2:SY(dom),stroke:'#e7edf0','stroke-width':i===0?1.4:1}));
+    gGrid.append(mk('line',{x1:SX(-dom),y1:SY(i),x2:SX(dom),y2:SY(i),stroke:'#e7edf0','stroke-width':i===0?1.4:1}));
+  }})();
+
+  // contours (marching squares)
+  (function contours(){
+    const N=150, step=2*dom/N;
+    let Lmax=0; for(let i=0;i<=12;i++)for(let j=0;j<=12;j++){
+      const v=f(-dom+2*dom*i/12,-dom+2*dom*j/12); if(v>Lmax) Lmax=v; }
+    const levels=[]; for(let k=1;k<=11;k++) levels.push(Math.pow(k/11,2)*Lmax*0.92);
+    function iso(lv){
+      let d='';
+      for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+        const x=-dom+i*step, y=-dom+j*step;
+        const a=f(x,y),b=f(x+step,y),c=f(x+step,y+step),dd=f(x,y+step);
+        let code=0; const P=[a,b,c,dd]; for(let k=0;k<4;k++) if(P[k]>lv) code|=1<<k;
+        if(code===0||code===15) continue;
+        const X=[x,x+step,x+step,x], Y=[y,y,y+step,y+step];
+        const ip=(k1,k2)=>{const tt=(lv-P[k1])/((P[k2]-P[k1])||1e-9);
+          return [X[k1]+(X[k2]-X[k1])*tt, Y[k1]+(Y[k2]-Y[k1])*tt];};
+        const E=[()=>ip(0,1),()=>ip(1,2),()=>ip(2,3),()=>ip(3,0)];
+        const tbl={1:[[3,0]],2:[[0,1]],3:[[3,1]],4:[[1,2]],6:[[0,2]],7:[[3,2]],8:[[2,3]],
+          9:[[2,0]],11:[[2,1]],12:[[1,3]],13:[[1,0]],14:[[0,3]],5:[[3,0],[1,2]],10:[[0,1],[2,3]]};
+        for(const s of (tbl[code]||[])){ const A=E[s[0]](),B=E[s[1]]();
+          d+=`M${SX(A[0]).toFixed(1)} ${SY(A[1]).toFixed(1)}L${SX(B[0]).toFixed(1)} ${SY(B[1]).toFixed(1)}`; }
+      }
+      return d;
+    }
+    levels.forEach(lv=> gCont.append(mk('path',{d:iso(lv),fill:'none',stroke:'#c3ced5','stroke-width':0.9,'stroke-linecap':'round'})));
+  })();
+  // minimum marker
+  gDyn.append(mk('circle',{cx:SX(0),cy:SY(0),r:4,fill:'none',stroke:getCSS('--aligned'),'stroke-width':1.6}));
+
+  // ---- optimizers --------------------------------------------------------
+  let lr=0.10, beta=0.6;
+  let start=[2.9,-2.3];
+  const methods={
+    gd:   {color:getCSS('--gd'),    pts:[], x:[0,0], done:false},
+    mom:  {color:getCSS('--mom'),   pts:[], x:[0,0], v:[0,0], done:false},
+    newton:{color:getCSS('--newton'),pts:[], x:[0,0], done:false},
+  };
+  const pathEls={}, headEls={};
+  for(const k in methods){
+    pathEls[k]=mk('path',{fill:'none',stroke:methods[k].color,'stroke-width':2.2,'stroke-linecap':'round','stroke-linejoin':'round','opacity':.92});
+    headEls[k]=mk('circle',{r:4.5,fill:methods[k].color,stroke:'#fff','stroke-width':1.5});
+    gPaths.append(pathEls[k]); gDyn.append(headEls[k]);
+  }
+  const startRing=mk('circle',{r:9,fill:'none',stroke:getCSS('--hot'),'stroke-width':2.5,style:'cursor:grab'});
+  const startDot=mk('circle',{r:3,fill:getCSS('--hot')});
+  gDyn.append(startRing,startDot);
+
+  let iter=0, running=false;
+  function reset(){
+    running=false; iter=0;
+    for(const k in methods){ const m=methods[k];
+      m.x=[start[0],start[1]]; m.pts=[[start[0],start[1]]]; m.done=false; if(m.v) m.v=[0,0]; }
+    startRing.setAttribute('cx',SX(start[0])); startRing.setAttribute('cy',SY(start[1]));
+    startDot.setAttribute('cx',SX(start[0])); startDot.setAttribute('cy',SY(start[1]));
+    draw(); updateReadout();
+    document.getElementById('run').textContent='Run';
+  }
+  function stepOnce(){
+    iter++;
+    // gradient descent
+    let m=methods.gd;
+    if(!m.done){ const g=grad(m.x[0],m.x[1]);
+      m.x=[m.x[0]-lr*g[0], m.x[1]-lr*g[1]]; m.pts.push([m.x[0],m.x[1]]);
+      if(Math.hypot(...g)<0.02||offscreen(m.x)) m.done=true; }
+    // momentum
+    m=methods.mom;
+    if(!m.done){ const g=grad(m.x[0],m.x[1]);
+      m.v=[beta*m.v[0]-lr*g[0], beta*m.v[1]-lr*g[1]];
+      m.x=[m.x[0]+m.v[0], m.x[1]+m.v[1]]; m.pts.push([m.x[0],m.x[1]]);
+      if(Math.hypot(...g)<0.02&&Math.hypot(...m.v)<0.01||offscreen(m.x)) m.done=true; }
+    // Newton
+    m=methods.newton;
+    if(!m.done){ const g=grad(m.x[0],m.x[1]), Hi=inv2(hess(m.x[0],m.x[1]));
+      const step=[Hi[0][0]*g[0]+Hi[0][1]*g[1], Hi[1][0]*g[0]+Hi[1][1]*g[1]];
+      m.x=[m.x[0]-step[0], m.x[1]-step[1]]; m.pts.push([m.x[0],m.x[1]]);
+      if(Math.hypot(...g)<0.02||offscreen(m.x)) m.done=true; }
+    if(methods.gd.done&&methods.mom.done&&methods.newton.done){ running=false;
+      document.getElementById('run').textContent='Run'; }
+  }
+  function offscreen(x){ return Math.abs(x[0])>dom*1.4||Math.abs(x[1])>dom*1.4; }
+
+  function draw(){
+    for(const k in methods){ const m=methods[k];
+      let d=''; m.pts.forEach((p,i)=> d+=(i===0?'M':'L')+SX(p[0]).toFixed(1)+' '+SY(p[1]).toFixed(1));
+      pathEls[k].setAttribute('d',d);
+      const last=m.pts[m.pts.length-1];
+      headEls[k].setAttribute('cx',SX(last[0])); headEls[k].setAttribute('cy',SY(last[1]));
+      headEls[k].setAttribute('opacity', m.done?0.55:1);
+    }
+  }
+  function updateReadout(){
+    const fmt=m=>{ const last=m.pts[m.pts.length-1]; const fv=f(last[0],last[1]);
+      return m.done?`${fv.toFixed(3)} ✓`:fv.toFixed(3); };
+    txt('r-gd',fmt(methods.gd)); txt('r-mom',fmt(methods.mom)); txt('r-newton',fmt(methods.newton));
+    txt('r-iter',iter);
+  }
+
+  // ---- loop --------------------------------------------------------------
+  let frame=0;
+  (function loop(){
+    if(running){ frame++; if(frame%3===0){ stepOnce(); draw(); updateReadout(); } }
+    requestAnimationFrame(loop);
+  })();
+
+  // ---- UI ----------------------------------------------------------------
+  document.getElementById('s-lr').addEventListener('input',e=>{ lr=+e.target.value; txt('l-lr',lr.toFixed(3)); reset(); });
+  document.getElementById('s-beta').addEventListener('input',e=>{ beta=+e.target.value; txt('l-beta',beta.toFixed(2)); reset(); });
+  document.getElementById('run').addEventListener('click',e=>{
+    if(methods.gd.done&&methods.mom.done&&methods.newton.done) reset();
+    running=!running; e.target.textContent=running?'Pause':'Run';
+  });
+  document.getElementById('reset').addEventListener('click',reset);
+
+  // drag start
+  let dragging=false;
+  function toWorld(evt){ const r=svg.getBoundingClientRect();
+    const px=(evt.clientX-r.left)*(W/r.width), py=(evt.clientY-r.top)*(H/r.height);
+    return [Math.max(-dom,Math.min(dom,WX(px))), Math.max(-dom,Math.min(dom,WY(py)))]; }
+  svg.addEventListener('pointerdown',e=>{ dragging=true; svg.classList.add('drag');
+    svg.setPointerCapture(e.pointerId); start=toWorld(e); reset(); });
+  svg.addEventListener('pointermove',e=>{ if(dragging){ start=toWorld(e); reset(); } });
+  svg.addEventListener('pointerup',()=>{ dragging=false; svg.classList.remove('drag'); });
+  svg.addEventListener('pointercancel',()=>{ dragging=false; svg.classList.remove('drag'); });
+
+  reset();
+})();
+</script>
+</body>
+</html>

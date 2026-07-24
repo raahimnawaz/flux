@@ -26,25 +26,36 @@ No build step, no framework. Just open a page and play.
 
 | Concept | Views | The feeling |
 |---------|-------|-------------|
-| **Lagrange multipliers** | [2D](lagrange/2d.html) · [3D](lagrange/3d.html) | Two gradients drift until they point the same way — `∇f = λ∇g` — and a curve kisses a contour at exactly that moment. |
 | **Fourier transform** | [2D](fourier/2d.html) · [3D](fourier/3d.html) | A wave is a stack of spinning circles; wind a signal around a disc and its hidden frequencies tip it off-balance. |
+| **Vector fields & flow** | [2D](fields/2d.html) · [3D](fields/3d.html) · [flux/curl](fields/flux-curl.html) | Every point holds an arrow. Let particles go and they spiral, orbit, or wind around a Lorenz butterfly — while a paddlewheel reads off the curl. |
 | **The Jacobian** | [2D](jacobian/2d.html) · [3D](jacobian/3d.html) | An arm's reachable motions trace an ellipse — and flatten to a line the instant it stretches into a singularity. |
+| **Optimization** | [2D](optimization/2d.html) | Three optimizers race downhill: gradient descent zig-zags, momentum glides, Newton reads the curvature and cuts straight to the bottom. |
+| **Lagrange multipliers** | [2D](lagrange/2d.html) · [3D](lagrange/3d.html) | Two gradients drift until they point the same way — `∇f = λ∇g` — and a curve kisses a contour at exactly that moment. |
+| **The foundations** | [derivative & integral](calculus/derivative-integral.html) · [Taylor](calculus/taylor.html) | Slope and area are one idea backwards; and any curve can be rebuilt from a single point, one derivative at a time. |
 | **Eigenvectors** | [2D](eigen/2d.html) | The rare directions a matrix leaves untouched, only stretched — every other one gets turned. |
-| **Vector fields** | [2D](fields/2d.html) | Every point holds a little arrow; let a particle go and it spirals, saddles, or orbits. |
+| **Kalman filter** | [2D](kalman/2d.html) | Fuse a guess with a noisy measurement and track the truth better than either alone; the uncertainty ellipse breathes with each step. |
+
+*On the bench:* Lie groups / SE(3), 3D eigen, convolution.
 
 ---
 
 ## A closer look
 
-**Lagrange multipliers** — maximize `f(x, y)` while staying on `g(x, y) = 0`. The optimum lands where a level curve of `f` runs *tangent* to the constraint, so their gradients align: `∇f = λ∇g`. The **2D** page drags a point around the constraint and shows the two gradient arrows rotating into agreement; the **3D** page drapes the constraint over the objective surface as a ribbon whose crest is the answer.
+**Fourier transform** — `X(f) = ∫ g(t) e^(−2πift) dt`. The **2D** page draws a Fourier series as a chain of rotating vectors (epicycles) tracing square, sawtooth, and triangle waves, ringing overshoot and all. The **3D** page *winds* a two-tone signal around a cylinder; when the winding frequency matches a tone, the coil's center of mass lurches off-axis and the live spectrum spikes.
 
-**Fourier transform** — `X(f) = ∫ g(t) e^(−2πift) dt`. The **2D** page draws a Fourier series as a chain of rotating vectors (epicycles) tracing out square, sawtooth, and triangle waves, ringing overshoot and all. The **3D** page *winds* a two-tone signal around a cylinder; when the winding frequency matches a tone hidden in the signal, the coil's center of mass swings off-axis and a live spectrum spikes.
+**Vector fields & flow** — `ẋ = f(x)` paints an arrow at every point. The **2D** phase plane lets you click to drop RK4 particles and classifies the fixed point (spiral / saddle / node / center) from the trace and determinant. The **3D** page sweeps thousands of tracers along linear flows and the nonlinear **Lorenz** attractor. The **flux & curl** page drags a probe through the field — a ring breathes with the divergence, a paddlewheel spins with the curl.
 
-**The Jacobian** — the matrix turning joint motion into hand motion. The **2D** page is a two-link arm with a manipulability ellipse that collapses to a line when the arm stretches straight (a singularity). The **3D** page is a spatial arm whose velocity ellipsoid is drawn live from the SVD of its Jacobian.
+**The Jacobian** — each column of **J** is one joint's contribution to end-effector velocity. The **2D** two-link arm shows a manipulability *ellipse* that collapses to a line at a singularity (`det J → 0`); the **3D** arm draws its velocity *ellipsoid* live from the SVD of J, with Yoshikawa's measure `w = √det(JJᵀ)`.
 
-**Eigenvectors** — tune a 2×2 matrix and drag a probe around the unit circle; it lights up on the directions the matrix only scales, and dissolves into pure rotation when those directions go imaginary.
+**Optimization** — three methods race down an ill-conditioned quadratic valley from a shared, draggable start. Gradient descent bounces between the walls, momentum accumulates velocity and glides through, and Newton's method rescales by the Hessian to reach the minimum in a handful of steps.
 
-**Vector fields** — `ẋ = Ax` paints an arrow at every point. Click to release particles and watch the trajectories; the fixed point at the origin sorts itself into a spiral, saddle, node, or center in real time.
+**Lagrange multipliers** — maximize `f(x, y)` on a constraint `g = 0`; the optimum is where a level curve runs tangent to the constraint, so `∇f = λ∇g`. The **2D** page rotates the gradients into alignment; the **3D** page drapes the constraint over the objective as a ribbon whose crest is the answer.
+
+**The foundations** — the *derivative & integral* page slides a point along a curve while, below, the accumulated-area curve's slope tracks the height above it — the Fundamental Theorem of Calculus, live. The *Taylor* page grows a polynomial term by term onto sin, eˣ, and 1/(1−x), including the radius of convergence past which it diverges.
+
+**Eigenvectors** — tune a live 2×2 matrix and drag a probe around the unit circle; its image lights up on the eigen-directions (`Av = λv`) and dissolves into pure rotation when the eigenvalues go complex.
+
+**Kalman filter** — a 2-D constant-velocity filter tracks a hidden path from noisy measurements: **predict** grows the covariance ellipse, **update** shrinks it toward each measurement, and the estimate stays far cleaner than the raw sensor.
 
 ---
 
@@ -69,17 +80,20 @@ Everything is vanilla HTML/CSS/JS. The 3D pages (`*/3d.html`) pull in [Three.js]
 
 ```
 index.html            the way in
-lagrange/2d · 3d
 fourier/2d · 3d
+fields/2d · 3d · flux-curl
 jacobian/2d · 3d
+optimization/2d
+lagrange/2d · 3d
+calculus/derivative-integral · taylor
 eigen/2d
-fields/2d
+kalman/2d
 docs/                 stills
 ```
 
 ## Still unfolding
 
-More concepts I'd like to give the same treatment: **optimization** (descent paths racing down a loss landscape), **Kalman filtering** (a covariance ellipse tightening as measurements land), **Lie groups / SE(3)** (rigid motion on a manifold), and 3D versions of the eigen and field pages.
+More concepts I'd like to give the same treatment: **Lie groups / SE(3)** (rigid motion on a manifold), **3D eigen** (invariant planes of a 3×3 map), and **convolution** (one signal sliding across another — the operation behind filters and CNNs).
 
 ## License
 

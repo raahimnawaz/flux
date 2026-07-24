@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vector Fields — Flow in 3D</title>
+<style>
+  :root{
+    --ink:#0f1b2d; --paper:#0c1420; --panel:#121d2c; --line:#243345;
+    --muted:#8295a8; --constraint:#1ab7b7; --max:#34d399; --min:#60a5fa;
+    --hot:#fb3b6b; --amber:#e8a33d;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(120% 90% at 75% -10%, #16243a 0%, var(--paper) 60%) fixed;
+    color:#e9eef3; font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    display:flex; justify-content:center; padding:clamp(12px,2.4vw,32px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{width:100%; max-width:1120px; display:grid;
+    grid-template-columns:minmax(0,1.4fr) minmax(248px,.92fr); gap:clamp(14px,2vw,28px)}
+  header{grid-column:1/-1}
+  .eyebrow{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11px;
+    letter-spacing:.22em; text-transform:uppercase; color:var(--constraint);
+    display:flex; align-items:center; gap:.7em}
+  .eyebrow::before{content:""; width:26px; height:1px; background:var(--constraint)}
+  h1{font-size:clamp(24px,4vw,38px); font-weight:600; line-height:1.05;
+    letter-spacing:-.01em; margin:.3em 0 .22em}
+  h1 em{font-style:italic; color:var(--amber)}
+  .lede{font-size:14.5px; color:var(--muted); max-width:66ch; line-height:1.5}
+
+  .stage{position:relative; border:1px solid var(--line); border-radius:14px;
+    overflow:hidden; background:#0a121d; min-height:420px;
+    box-shadow:0 20px 50px -30px rgba(0,0,0,.8)}
+  #gl{display:block; width:100%; height:540px; touch-action:none; cursor:grab}
+  #gl.drag{cursor:grabbing}
+  .hint{position:absolute; left:14px; bottom:12px; font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:10.5px; letter-spacing:.04em; color:#5f7488; pointer-events:none}
+
+  .panel{display:flex; flex-direction:column; gap:14px}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:15px 16px}
+  .card h2{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:10.5px;
+    letter-spacing:.18em; text-transform:uppercase; color:var(--muted); font-weight:500; margin-bottom:11px}
+  .readout{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12.5px; line-height:1.5; color:var(--muted)}
+  .readout b{color:#e9eef3}
+
+  .controls{display:flex; flex-direction:column; gap:12px}
+  .ctl label{display:flex; justify-content:space-between; align-items:baseline;
+    font-size:12px; color:var(--muted); margin-bottom:5px;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace}
+  .ctl label b{color:#e9eef3; font-weight:600}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:3px;
+    background:#26384c; border-radius:3px; outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:15px; height:15px;
+    border-radius:50%; background:#e9eef3; cursor:pointer; border:2px solid var(--panel)}
+  input[type=range]::-moz-range-thumb{width:15px; height:15px; border-radius:50%;
+    background:#e9eef3; cursor:pointer; border:2px solid var(--panel)}
+  .btns{display:flex; gap:8px; flex-wrap:wrap}
+  .btn{flex:1; min-width:78px; appearance:none; border:1px solid var(--constraint);
+    background:transparent; color:var(--constraint); font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:11px; letter-spacing:.03em; padding:9px 8px; border-radius:8px; cursor:pointer;
+    text-transform:uppercase; transition:background .15s,color .15s}
+  .btn:hover{background:var(--constraint); color:#06141a}
+  .btn.active{background:var(--constraint); color:#06141a}
+
+  .foot{grid-column:1/-1; font-size:12.5px; color:var(--muted); line-height:1.55;
+    border-top:1px solid var(--line); padding-top:13px; max-width:88ch}
+  .foot b{color:#e9eef3; font-weight:600}
+  @media(max-width:780px){.wrap{grid-template-columns:1fr}.panel{order:2}#gl{height:440px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Vector fields · flow · 3D</div>
+    <h1>Let the field carry you <em>through space</em>.</h1>
+    <p class="lede">Lift the phase portrait into three dimensions. At every point in space the field <b>ẋ = f(x)</b> gives a velocity; release thousands of tracer particles and let the field sweep them along. The paths they trace <i>are</i> the flow — spiralling out of a saddle-focus, orbiting a vortex, funnelling into a sink, or winding forever around the two wings of the Lorenz attractor.</p>
+  </header>
+
+  <div class="stage">
+    <canvas id="gl"></canvas>
+    <div class="hint">drag to orbit · scroll to zoom</div>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>Field</h2>
+      <div class="readout" id="r-desc">—</div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Choose a flow</h2>
+      <div class="btns" id="presetBtns">
+        <button class="btn active" data-p="spiral">Saddle-focus</button>
+        <button class="btn" data-p="vortex">Vortex</button>
+        <button class="btn" data-p="sink">Sink</button>
+        <button class="btn" data-p="lorenz">Lorenz</button>
+      </div>
+      <div class="ctl">
+        <label for="s-speed"><span>flow speed</span><b id="l-speed">1.0×</b></label>
+        <input type="range" id="s-speed" min="0.2" max="2.5" step="0.05" value="1">
+      </div>
+      <div class="ctl">
+        <label for="s-density"><span>tracers</span><b id="l-density">1400</b></label>
+        <input type="range" id="s-density" min="300" max="2600" step="100" value="1400">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>What you're seeing</h2>
+      <div class="readout">
+        Each glowing point is one particle advected by the field via <b>RK4</b> integration. Trails fade with age; particles that drift too far are reborn near the centre, so the flow keeps replenishing.
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    A vector field assigns a velocity vector to every point; a <b>flow</b> is what you get when you set particles loose and let that field move them. The three linear flows show the 3-D versions of the phase-portrait fixed points — a <b>saddle-focus</b> spirals outward in a plane while sinking along an axis; a <b>vortex</b> sends everything into circulating orbits; a <b>sink</b> funnels all trajectories into the origin. The <b>Lorenz</b> flow is nonlinear and famous: trajectories never repeat and never cross, yet stay forever on a butterfly-shaped <i>strange attractor</i> — the birthplace of the phrase "butterfly effect." Flows like these are the language of fluid dynamics, weather, and every continuous dynamical system.
+  </p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+  const canvas=document.getElementById('gl');
+  if(!window.THREE){ canvas.insertAdjacentHTML('afterend',
+    '<p style="padding:20px;color:#fb3b6b;font-family:monospace">Could not load 3D library.</p>'); return; }
+
+  // ---------- field presets ----------------------------------------------
+  const PRESETS={
+    spiral:{
+      label:'Saddle-focus',
+      note:'A = rotation + growth in the x–y plane, decay along z. Eigenvalues 0.18 ± i and −0.6: particles spiral <b>outward</b> while sinking. An unstable spiral lifted into 3D.',
+      dt:0.028, scale:1, reseed:6.5, warm:150, radius:11, cy:0,
+      deriv:(x,y,z)=>[0.18*x - y, x + 0.18*y, -0.6*z],
+      spawn:()=>{ const r=0.15+Math.random()*0.5, a=Math.random()*6.28;
+        return [ r*Math.cos(a), r*Math.sin(a), (Math.random()-.5)*5 ]; },
+    },
+    vortex:{
+      label:'Vortex',
+      note:'Pure rotation about the z-axis with gentle vertical drift. Every particle settles onto a circulating orbit — a whirlpool of nested rings.',
+      dt:0.03, scale:1, reseed:7, warm:120, radius:11, cy:0,
+      deriv:(x,y,z)=>[ -y, x, -0.12*z ],
+      spawn:()=>{ const r=1+Math.random()*3, a=Math.random()*6.28;
+        return [ r*Math.cos(a), r*Math.sin(a), (Math.random()-.5)*4 ]; },
+    },
+    sink:{
+      label:'Sink (stable focus)',
+      note:'A = inward spiral in x–y, decay in z. Eigenvalues −0.3 ± i and −0.5: every trajectory funnels into the origin. A stable spiral in 3D.',
+      dt:0.03, scale:1, reseed:0.15, warm:80, radius:11, cy:0,
+      deriv:(x,y,z)=>[ -0.3*x - y, x - 0.3*y, -0.5*z ],
+      spawn:()=>{ const r=3+Math.random()*2, a=Math.random()*6.28;
+        return [ r*Math.cos(a), r*Math.sin(a), (Math.random()-.5)*5 ]; },
+    },
+    lorenz:{
+      label:'Lorenz attractor',
+      note:'ẋ = σ(y−x), ẏ = x(ρ−z)−y, ż = xy−βz, with σ=10, ρ=28, β=8/3. Nonlinear and chaotic — trajectories wind forever around a butterfly-shaped <b>strange attractor</b>.',
+      dt:0.006, scale:0.13, reseed:9999, lorenz:true, warm:320, radius:8.5, cy:3,
+      deriv:(x,y,z)=>[ 10*(y-x), x*(28-z)-y, x*y-(8/3)*z ],
+      spawn:()=>[ (Math.random()-.5)*2, (Math.random()-.5)*2, 25+(Math.random()-.5)*2 ],
+    },
+  };
+  let preset=PRESETS.spiral, speed=1, N=1400;
+
+  // ---------- renderer / scene -------------------------------------------
+  const renderer=new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(45,1,0.1,200);
+
+  // faint reference frame
+  const frame=new THREE.Group(); scene.add(frame);
+  (function axes(){
+    const mat=new THREE.LineBasicMaterial({color:0x24384e, transparent:true, opacity:.55});
+    const L=4.2;
+    [[L,0,0],[0,L,0],[0,0,L]].forEach(a=>{
+      frame.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(
+        [new THREE.Vector3(-a[0],-a[1],-a[2]), new THREE.Vector3(a[0],a[1],a[2])]), mat));
+    });
+  })();
+
+  // ---------- particle system --------------------------------------------
+  const TRAIL=26;                    // points per particle trail
+  let pos, geom, lines, states;
+  const palette=[0x1ab7b7,0x60a5fa,0xe8a33d,0x34d399,0xfb3b6b];
+
+  function buildParticles(){
+    if(lines){ scene.remove(lines); lines.geometry.dispose(); lines.material.dispose(); }
+    // one big LineSegments: each particle contributes TRAIL-1 segments
+    const segPerP=TRAIL-1;
+    const totalVerts=N*segPerP*2;
+    pos=new Float32Array(totalVerts*3);
+    const col=new Float32Array(totalVerts*3);
+    states=[];
+    for(let i=0;i<N;i++){
+      const c=new THREE.Color(palette[i%palette.length]);
+      const hist=[];
+      const s=preset.spawn();
+      for(let k=0;k<TRAIL;k++) hist.push([s[0],s[1],s[2]]);
+      states.push({p:[s[0],s[1],s[2]], hist, age:Math.random()*400, color:c});
+      // preset base colors written once; alpha via fade baked into color scaling
+      for(let seg=0; seg<segPerP; seg++){
+        const base=(i*segPerP+seg)*2;
+        const f0=1-(seg)/segPerP, f1=1-(seg+1)/segPerP;   // fade along trail
+        col[(base)*3]=c.r*f0; col[(base)*3+1]=c.g*f0; col[(base)*3+2]=c.b*f0;
+        col[(base+1)*3]=c.r*f1; col[(base+1)*3+1]=c.g*f1; col[(base+1)*3+2]=c.b*f1;
+      }
+    }
+    geom=new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    geom.setAttribute('color', new THREE.BufferAttribute(col,3));
+    const mat=new THREE.LineBasicMaterial({vertexColors:true, transparent:true, opacity:.55,
+      blending:THREE.AdditiveBlending, depthWrite:false});
+    lines=new THREE.LineSegments(geom, mat);
+    scene.add(lines);
+  }
+
+  function rk4(p, dt){
+    const d=preset.deriv;
+    const k1=d(p[0],p[1],p[2]);
+    const k2=d(p[0]+0.5*dt*k1[0], p[1]+0.5*dt*k1[1], p[2]+0.5*dt*k1[2]);
+    const k3=d(p[0]+0.5*dt*k2[0], p[1]+0.5*dt*k2[1], p[2]+0.5*dt*k2[2]);
+    const k4=d(p[0]+dt*k3[0], p[1]+dt*k3[1], p[2]+dt*k3[2]);
+    return [ p[0]+dt/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+             p[1]+dt/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+             p[2]+dt/6*(k1[2]+2*k2[2]+2*k3[2]+k4[2]) ];
+  }
+
+  function advance(subSteps){
+    const sc=preset.scale, segPerP=TRAIL-1;
+    for(let i=0;i<N;i++){
+      const st=states[i];
+      for(let s=0;s<subSteps;s++) st.p=rk4(st.p, preset.dt*speed);
+      st.age++;
+      // reseed if out of range (linear) or by lifetime
+      const far=Math.hypot(st.p[0],st.p[1],st.p[2]);
+      const lorenzReset = preset.lorenz && st.age>1200;
+      if((!preset.lorenz && far>preset.reseed) || far>1e4 || lorenzReset || (!preset.lorenz && far<preset.reseed*0.008 && st.age>200)){
+        const ns=preset.spawn(); st.p=[ns[0],ns[1],ns[2]];
+        for(let k=0;k<TRAIL;k++) st.hist[k]=[ns[0],ns[1],ns[2]];
+        st.age=0;
+      }
+      st.hist.unshift([st.p[0],st.p[1],st.p[2]]);
+      if(st.hist.length>TRAIL) st.hist.pop();
+      // write segments (scaled to display)
+      for(let seg=0; seg<segPerP; seg++){
+        const a=st.hist[seg], b=st.hist[seg+1];
+        const base=((i*segPerP+seg)*2)*3;
+        pos[base]=a[0]*sc; pos[base+1]=a[2]*sc; pos[base+2]=a[1]*sc;   // map (x,y,z)->(X,Z-up,Y)
+        pos[base+3]=b[0]*sc; pos[base+4]=b[2]*sc; pos[base+5]=b[1]*sc;
+      }
+    }
+    geom.attributes.position.needsUpdate=true;
+  }
+
+  // ---------- orbit controls ---------------------------------------------
+  const cam={radius:11, theta:0.9, phi:1.15, target:new THREE.Vector3(0,0,0)};
+  function applyCam(){
+    camera.position.set(
+      cam.target.x+cam.radius*Math.sin(cam.phi)*Math.sin(cam.theta),
+      cam.target.y+cam.radius*Math.cos(cam.phi),
+      cam.target.z+cam.radius*Math.sin(cam.phi)*Math.cos(cam.theta));
+    camera.lookAt(cam.target);
+  }
+  const ptrs=new Map(); let lastX=0,lastY=0,pinchD=0;
+  canvas.addEventListener('pointerdown',e=>{ canvas.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptrs.size===1){ lastX=e.clientX; lastY=e.clientY; canvas.classList.add('drag'); }
+    if(ptrs.size===2){ const v=[...ptrs.values()]; pinchD=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y); }
+  });
+  canvas.addEventListener('pointermove',e=>{
+    if(!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptrs.size===1){
+      const dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
+      cam.theta-=dx*0.006; cam.phi=Math.max(0.15,Math.min(1.55,cam.phi-dy*0.006)); applyCam();
+    } else if(ptrs.size===2){
+      const v=[...ptrs.values()]; const d=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y);
+      if(pinchD){ cam.radius=Math.max(5,Math.min(30,cam.radius*pinchD/d)); applyCam(); }
+      pinchD=d;
+    }
+  });
+  function endPtr(e){ ptrs.delete(e.pointerId); if(ptrs.size<2) pinchD=0;
+    if(ptrs.size===0) canvas.classList.remove('drag'); }
+  canvas.addEventListener('pointerup',endPtr);
+  canvas.addEventListener('pointercancel',endPtr);
+  canvas.addEventListener('wheel',e=>{ e.preventDefault();
+    cam.radius=Math.max(5,Math.min(30,cam.radius*(1+e.deltaY*0.0009))); applyCam(); },{passive:false});
+
+  // ---------- UI ----------------------------------------------------------
+  function applyPreset(key){
+    preset=PRESETS[key];
+    document.getElementById('r-desc').innerHTML=`<b>${preset.label}.</b> ${preset.note}`;
+    cam.target.set(0, preset.cy||0, 0);
+    cam.radius=preset.radius||11;
+    applyCam();
+    buildParticles();
+    // pre-warm so the flow appears fully formed instead of slowly growing
+    const sub = preset.lorenz? 3 : 1;
+    for(let i=0;i<(preset.warm||100);i++) advance(sub);
+  }
+  document.getElementById('presetBtns').addEventListener('click',e=>{
+    const b=e.target.closest('button[data-p]'); if(!b) return;
+    document.querySelectorAll('#presetBtns .btn').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active'); applyPreset(b.dataset.p);
+  });
+  document.getElementById('s-speed').addEventListener('input',e=>{ speed=+e.target.value; document.getElementById('l-speed').textContent=speed.toFixed(1)+'×'; });
+  document.getElementById('s-density').addEventListener('input',e=>{ N=+e.target.value; document.getElementById('l-density').textContent=N; buildParticles(); });
+
+  // ---------- resize + loop ----------------------------------------------
+  function resize(){ const r=canvas.getBoundingClientRect();
+    renderer.setSize(r.width,r.height,false);
+    camera.aspect=r.width/r.height; camera.updateProjectionMatrix(); }
+  new ResizeObserver(resize).observe(canvas);
+
+  applyPreset('spiral'); applyCam(); resize();
+  (function loop(){
+    const sub = preset.lorenz? 3 : 1;
+    advance(sub);
+    renderer.render(scene,camera);
+    requestAnimationFrame(loop);
+  })();
+})();
+</script>
+</body>
+</html>

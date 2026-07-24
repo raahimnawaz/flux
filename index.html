@@ -248,13 +248,20 @@
       <p class="sec-sub">
         Most vectors get rotated by a matrix. Eigenvectors are the special directions that come out
         pointing the same way — only scaled by <span class="eq">Av = λv</span>. They run stability,
-        vibration modes, PCA, and diagonalization.
+        vibration modes, PCA, and diagonalization. In three dimensions some axis always survives —
+        and when the other two eigenvalues go complex, what survives instead is a whole plane.
       </p>
       <div class="cards">
         <a class="card" href="eigen/2d.html">
           <div class="tag">2D <span class="dim">· linear map</span></div>
           <h3>The directions a matrix doesn't turn</h3>
           <p>Tune a 2×2 matrix and drag a probe around the unit circle. Its image lights up green exactly on the eigen-directions — and vanishes into pure rotation when the eigenvalues go complex.</p>
+          <span class="go">Open</span>
+        </a>
+        <a class="card" href="eigen/3d.html">
+          <div class="tag">3D <span class="dim">· invariant subspaces</span></div>
+          <h3>Every 3×3 map spares one axis</h3>
+          <p>A real cubic always has a real root, so some line through the origin always survives. Edit the matrix and watch drifting directions fall onto the winning axis — or spiral into the plane a complex pair leaves invariant but never still.</p>
           <span class="go">Open</span>
         </a>
       </div>
@@ -301,11 +308,6 @@
       <div class="sec-head"><span class="sec-num">10</span><h2>Still unfolding</h2></div>
       <p class="sec-sub">A few more ideas I'd like to give the same treatment.</p>
       <div class="roadmap">
-        <div class="rm">
-          <div class="tag">Extending</div>
-          <h3>3D eigen</h3>
-          <p>Eigenvectors and invariant planes of a 3×3 map, lifted into three dimensions.</p>
-        </div>
         <div class="rm">
           <div class="tag">Planned</div>
           <h3>Convolution</h3>

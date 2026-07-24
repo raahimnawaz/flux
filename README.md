@@ -32,11 +32,11 @@ No build step, no framework. Just open a page and play.
 | **Optimization** | [2D](optimization/2d.html) | Three optimizers race downhill: gradient descent zig-zags, momentum glides, Newton reads the curvature and cuts straight to the bottom. |
 | **Lagrange multipliers** | [2D](lagrange/2d.html) · [3D](lagrange/3d.html) | Two gradients drift until they point the same way — `∇f = λ∇g` — and a curve kisses a contour at exactly that moment. |
 | **The foundations** | [derivative & integral](calculus/derivative-integral.html) · [Taylor](calculus/taylor.html) | Slope and area are one idea backwards; and any curve can be rebuilt from a single point, one derivative at a time. |
-| **Eigenvectors** | [2D](eigen/2d.html) | The rare directions a matrix leaves untouched, only stretched — every other one gets turned. |
+| **Eigenvectors** | [2D](eigen/2d.html) · [3D](eigen/3d.html) | The rare directions a matrix leaves untouched, only stretched — every other one gets turned. In 3D some axis always survives, and a complex pair spares a whole spinning plane. |
 | **Kalman filter** | [2D](kalman/2d.html) | Fuse a guess with a noisy measurement and track the truth better than either alone; the uncertainty ellipse breathes with each step. |
 | **Lie groups · SE(3)** | [3D](lie/se3.html) | Any rigid motion is one screw — a rotation about an axis and a slide along it; the exponential map winds a twist into that helix. |
 
-*On the bench:* 3D eigen, convolution.
+*On the bench:* convolution.
 
 ---
 
@@ -54,7 +54,7 @@ No build step, no framework. Just open a page and play.
 
 **The foundations** — the *derivative & integral* page slides a point along a curve while, below, the accumulated-area curve's slope tracks the height above it — the Fundamental Theorem of Calculus, live. The *Taylor* page grows a polynomial term by term onto sin, eˣ, and 1/(1−x), including the radius of convergence past which it diverges.
 
-**Eigenvectors** — tune a live 2×2 matrix and drag a probe around the unit circle; its image lights up on the eigen-directions (`Av = λv`) and dissolves into pure rotation when the eigenvalues go complex.
+**Eigenvectors** — the **2D** page tunes a live 2×2 matrix and drags a probe around the unit circle; its image lights up on the eigen-directions (`Av = λv`) and dissolves into pure rotation when the eigenvalues go complex. The **3D** page takes it up a dimension, where the characteristic polynomial is a cubic and so always has a real root: *every* real 3×3 map fixes at least one line. The other two eigenvalues either give two more axes or a conjugate pair `a ± bi`, which has no real eigenvector at all — what it spares is a **plane**, the null space of `A² − 2aA + (a²+b²)I`, on which A acts as a rotation by `θ = atan2(b, a)` and a scale by `r = √(a²+b²)`. Edit the matrix and directions drift across the unit sphere onto whichever invariant subspace wins; the ellipsoid alongside is the *singular*-value picture, which lines up with the eigen-axes only when A is symmetric.
 
 **Kalman filter** — a 2-D constant-velocity filter tracks a hidden path from noisy measurements: **predict** grows the covariance ellipse, **update** shrinks it toward each measurement, and the estimate stays far cleaner than the raw sensor.
 
@@ -89,7 +89,7 @@ jacobian/2d · 3d
 optimization/2d
 lagrange/2d · 3d
 calculus/derivative-integral · taylor
-eigen/2d
+eigen/2d · 3d
 kalman/2d
 lie/se3
 docs/                 stills
@@ -97,7 +97,7 @@ docs/                 stills
 
 ## Still unfolding
 
-More concepts I'd like to give the same treatment: **3D eigen** (invariant planes of a 3×3 map) and **convolution** (one signal sliding across another — the operation behind filters and CNNs).
+Another concept I'd like to give the same treatment: **convolution** — one signal sliding across another, the operation behind filters and CNNs.
 
 ## License
 

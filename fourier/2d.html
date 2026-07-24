@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fourier Series — Epicycles</title>
+<style>
+  :root{
+    --ink:#0f1b2d;
+    --paper:#eef2f4;
+    --grid:#d6dee3;
+    --constraint:#0b6e6e;     /* teal — the rotating harmonic vectors */
+    --objgrad:#c2410c;        /* burnt orange — the partial-sum trace */
+    --congrad:#1d4ed8;        /* blue — accents */
+    --aligned:#15803d;        /* green */
+    --muted:#5b6b7a;
+    --hot:#e11d48;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(120% 80% at 80% -10%, #f6f9fa 0%, var(--paper) 55%) fixed;
+    color:var(--ink);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    display:flex; justify-content:center; align-items:flex-start;
+    padding:clamp(14px,3vw,40px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{
+    width:100%; max-width:1120px;
+    display:grid; grid-template-columns:minmax(0,1.32fr) minmax(260px,1fr);
+    gap:clamp(16px,2.4vw,34px);
+  }
+  header{grid-column:1/-1; margin-bottom:2px}
+  .eyebrow{
+    font-family:"SF Mono",ui-monospace,"Cascadia Mono",Menlo,monospace;
+    font-size:11.5px; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--muted); display:flex; align-items:center; gap:.7em;
+  }
+  .eyebrow::before{content:""; width:26px; height:1px; background:var(--muted)}
+  h1{
+    font-size:clamp(26px,4.4vw,40px); font-weight:600; line-height:1.04;
+    letter-spacing:-.01em; margin:.28em 0 .2em;
+  }
+  h1 em{font-style:italic; color:var(--constraint)}
+  .lede{font-size:15px; color:var(--muted); max-width:64ch; line-height:1.5}
+
+  .stage{
+    position:relative; background:#fbfdfd; border:1px solid var(--grid);
+    border-radius:14px; overflow:hidden;
+    box-shadow:0 1px 0 #fff inset, 0 18px 40px -28px rgba(15,27,45,.5);
+  }
+  svg{display:block; width:100%; height:auto}
+  .divider{stroke:var(--grid); stroke-dasharray:3 5}
+
+  .panel{display:flex; flex-direction:column; gap:16px}
+  .card{
+    background:#fbfdfd; border:1px solid var(--grid); border-radius:12px;
+    padding:16px 17px;
+  }
+  .card h2{
+    font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:11px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--muted); font-weight:500; margin-bottom:12px;
+  }
+  .readout{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:13px}
+  .row{display:flex; justify-content:space-between; align-items:baseline; padding:5px 0}
+  .row+.row{border-top:1px dashed var(--grid)}
+  .row .k{color:var(--muted)}
+  .row .v{font-variant-numeric:tabular-nums; font-weight:600}
+  .v.lam{color:var(--congrad)}
+  .v.err{color:var(--hot)}
+
+  .legend{display:flex; flex-direction:column; gap:9px; font-size:13px}
+  .legend .item{display:flex; align-items:center; gap:9px; line-height:1.3}
+  .swatch{width:15px; height:0; border-top-width:3px; border-top-style:solid; flex:none; border-radius:2px}
+  .swatch.dashed{border-top-style:dashed}
+  .swatch.dot{height:11px; width:11px; border-top:0; border-radius:50%}
+  .legend code{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12px; color:var(--ink)}
+  .legend .sub{color:var(--muted)}
+
+  .controls{display:flex; flex-direction:column; gap:13px}
+  .ctl label{
+    display:flex; justify-content:space-between; align-items:baseline;
+    font-size:12.5px; color:var(--muted); margin-bottom:5px;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace; letter-spacing:.02em;
+  }
+  .ctl label b{color:var(--ink); font-weight:600}
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; width:100%; height:3px;
+    background:var(--grid); border-radius:3px; outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+    background:var(--ink); cursor:pointer; border:2px solid #fbfdfd;
+    box-shadow:0 1px 4px rgba(0,0,0,.3);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:16px; height:16px; border-radius:50%; background:var(--ink);
+    cursor:pointer; border:2px solid #fbfdfd;
+  }
+  .btns{display:flex; gap:8px; flex-wrap:wrap}
+  .btn{
+    flex:1; min-width:78px; appearance:none; border:1px solid var(--constraint);
+    background:transparent; color:var(--constraint); font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:11.5px; letter-spacing:.03em; padding:8px 8px; border-radius:8px; cursor:pointer;
+    text-transform:uppercase; transition:background .15s,color .15s;
+  }
+  .btn:hover{background:var(--constraint); color:#fff}
+  .btn.active{background:var(--constraint); color:#fff}
+  .btn.alt{border-color:var(--muted); color:var(--muted); flex:none}
+  .btn.alt:hover{background:var(--muted); color:#fff}
+  .foot{
+    grid-column:1/-1; font-size:12.5px; color:var(--muted); line-height:1.55;
+    border-top:1px solid var(--grid); padding-top:14px; max-width:84ch;
+  }
+  .foot b{color:var(--ink); font-weight:600}
+  @media(max-width:760px){
+    .wrap{grid-template-columns:1fr}
+    .panel{order:2}
+  }
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Fourier series · rotating vectors</div>
+    <h1>A wave is a sum of <em>circles</em>.</h1>
+    <p class="lede">Every periodic signal decomposes into sine waves at integer multiples of a base frequency. Draw each term as a vector spinning at its own rate, chain them tip-to-tail, and the height of the last tip traces the partial sum — this <b>is</b> the Fourier series, drawn as machinery instead of algebra.</p>
+  </header>
+
+  <div class="stage">
+    <svg id="viz" viewBox="0 0 900 460" aria-label="Epicycle chain on the left tracing a partial-sum waveform on a scrolling graph on the right"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>State</h2>
+      <div class="readout">
+        <div class="row"><span class="k">phase &theta;</span><span class="v" id="r-theta">—</span></div>
+        <div class="row"><span class="k">harmonics N</span><span class="v" id="r-n">—</span></div>
+        <div class="row"><span class="k">partial sum f<sub>N</sub>(&theta;)</span><span class="v lam" id="r-f">—</span></div>
+        <div class="row"><span class="k">RMS error vs ideal</span><span class="v err" id="r-err">—</span></div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Waveform</h2>
+      <div class="btns" id="waveBtns">
+        <button class="btn active" data-w="square">Square</button>
+        <button class="btn" data-w="sawtooth">Sawtooth</button>
+        <button class="btn" data-w="triangle">Triangle</button>
+      </div>
+      <div class="ctl">
+        <label for="s-n"><span>harmonics</span><b id="l-n">6</b></label>
+        <input type="range" id="s-n" min="1" max="20" step="1" value="6">
+      </div>
+      <div class="ctl">
+        <label for="s-speed"><span>speed</span><b id="l-speed">1.0×</b></label>
+        <input type="range" id="s-speed" min="0.1" max="3" step="0.05" value="1">
+      </div>
+      <div class="btns">
+        <button class="btn alt" id="pause">Pause</button>
+        <button class="btn alt" id="restart">Restart</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="item"><span class="swatch" style="border-top-color:var(--constraint)"></span><div><span class="sub">rotating harmonic vectors</span> <code>c<sub>n</sub>e<sup>in&theta;</sup></code></div></div>
+        <div class="item"><span class="swatch dot" style="background:var(--hot)"></span><div><span class="sub">tip = current partial sum</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--objgrad)"></span><div><code>f<sub>N</sub>(&theta;)</code> <span class="sub">— N-term approximation</span></div></div>
+        <div class="item"><span class="swatch dashed" style="border-top-color:var(--muted)"></span><div><span class="sub">ideal waveform (&infin; terms)</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    <b>Square:</b> f(&theta;) = (4/&pi;) &sum;<sub>k odd</sub> sin(k&theta;)/k &nbsp;·&nbsp;
+    <b>Sawtooth:</b> f(&theta;) = (2/&pi;) &sum;<sub>n&ge;1</sub> (&minus;1)<sup>n+1</sup> sin(n&theta;)/n &nbsp;·&nbsp;
+    <b>Triangle:</b> f(&theta;) = (8/&pi;&sup2;) &sum;<sub>k&ge;0</sub> (&minus;1)<sup>k</sup> sin((2k+1)&theta;)/(2k+1)&sup2;.
+    Each summand is one spinning vector; stacking them tip-to-tail and reading the final height <i>is</i> the partial sum. Watch the square and sawtooth overshoot near their jumps no matter how large N gets — that persistent ~9% ringing is the <b>Gibbs phenomenon</b>, the same ringing you see in clipped audio or a sensor signal reconstructed from too few frequency bins. This is the same machinery behind vibration analysis, gait-cycle decomposition, and any control system that filters a periodic signal by keeping only its low harmonics.
+  </p>
+</div>
+
+<script>
+(function(){
+  const svg = document.getElementById('viz');
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = 900, H = 460;
+
+  const cxStack = 180, cyStack = 230;      // epicycle anchor
+  const traceX0 = 430, traceX1 = 860;      // scrolling-graph region
+  const windowRad = 4*Math.PI;             // 2 periods visible
+  const pxPerRad = (traceX1-traceX0)/windowRad;
+
+  function getCSS(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function mk(tag,attrs){ const e=document.createElementNS(NS,tag);
+    if(attrs) for(const k in attrs) e.setAttribute(k,attrs[k]); return e; }
+  function txt(id,s){ document.getElementById(id).textContent=s; }
+
+  // ---- static layers -------------------------------------------------------
+  const gDiv = mk('g'), gEpi = mk('g'), gTrace = mk('g'), gDyn = mk('g');
+  svg.append(gDiv, gEpi, gTrace, gDyn);
+  gDiv.append(mk('line',{class:'divider',x1:400,y1:20,x2:400,y2:H-20}));
+
+  // baseline guides
+  gTrace.append(mk('line',{x1:traceX0,y1:cyStack,x2:traceX1,y2:cyStack,stroke:'#e7edf0','stroke-width':1}));
+
+  // ---- waveform definitions -------------------------------------------------
+  function wrap(v,m){ return ((v%m)+m)%m; }
+  const IDEAL = {
+    square:    th => Math.sign(Math.sin(th)) || 0,
+    sawtooth:  th => (wrap(th+Math.PI, 2*Math.PI) - Math.PI)/Math.PI,
+    triangle:  th => (2/Math.PI)*Math.asin(Math.sin(th)),
+  };
+  function harmonics(type, N){
+    const terms=[];
+    if(type==='square'){
+      for(let i=0;i<N;i++){ const k=2*i+1; terms.push({n:k, c:4/(Math.PI*k)}); }
+    } else if(type==='sawtooth'){
+      for(let n=1;n<=N;n++){ const sign=(n%2===0)?-1:1; terms.push({n, c:sign*2/(Math.PI*n)}); }
+    } else if(type==='triangle'){
+      for(let i=0;i<N;i++){ const k=2*i+1; const sign=(i%2===0)?1:-1; terms.push({n:k, c:sign*8/(Math.PI*Math.PI*k*k)}); }
+    }
+    return terms;
+  }
+  function partialSum(terms, th){
+    let s=0; for(const t of terms) s+=t.c*Math.sin(t.n*th); return s;
+  }
+
+  // ---- state ----------------------------------------------------------------
+  let waveType='square', N=6, speed=1, theta=0, paused=false, terms=harmonics(waveType,N);
+  let rmsErr=0;
+
+  function recomputeErr(){
+    const M=400; let s=0;
+    for(let i=0;i<M;i++){ const th=2*Math.PI*i/M;
+      const d=partialSum(terms,th)-IDEAL[waveType](th); s+=d*d; }
+    rmsErr=Math.sqrt(s/M);
+  }
+
+  // ---- epicycle chain ---------------------------------------------------
+  const circleEls=[], vecEls=[];
+  function ensureEpicycleEls(n){
+    while(circleEls.length<n){
+      const c=mk('circle',{fill:'none',stroke:getCSS('--constraint')});
+      const v=mk('line',{stroke:getCSS('--constraint'),'stroke-width':1.6,'stroke-linecap':'round'});
+      circleEls.push(c); vecEls.push(v); gEpi.append(c,v);
+    }
+    while(circleEls.length>n){ gEpi.removeChild(circleEls.pop()); gEpi.removeChild(vecEls.pop()); }
+  }
+  const tip = mk('circle',{r:5.5, fill:getCSS('--hot'), stroke:'#fff','stroke-width':1.6});
+  const connector = mk('line',{stroke:getCSS('--hot'),'stroke-width':1,'stroke-dasharray':'4 4',opacity:.6});
+  const nowDot = mk('circle',{r:5.5, fill:getCSS('--hot'), stroke:'#fff','stroke-width':1.6});
+  const idealPath = mk('path',{fill:'none',stroke:getCSS('--muted'),'stroke-width':1.6,'stroke-dasharray':'6 5',opacity:.75});
+  const approxPath = mk('path',{fill:'none',stroke:getCSS('--objgrad'),'stroke-width':2.2,'stroke-linecap':'round'});
+  gDyn.append(idealPath, approxPath, connector, tip, nowDot);
+
+  function rebuild(){
+    terms=harmonics(waveType,N);
+    recomputeErr();
+    ensureEpicycleEls(terms.length);
+    txt('r-n', N);
+    txt('r-err', rmsErr.toFixed(4));
+  }
+
+  function render(){
+    // budget-fit scale so the stack always fits the left region
+    let sumR=0; for(const t of terms) sumR+=Math.abs(t.c);
+    const scale = Math.min(150/(sumR||1), 60);
+
+    let cx=cxStack, cy=cyStack;
+    terms.forEach((term,i)=>{
+      const flip = term.c<0;
+      const ang = term.n*theta + (flip?Math.PI:0);
+      const r = Math.abs(term.c)*scale;
+      circleEls[i].setAttribute('cx',cx); circleEls[i].setAttribute('cy',cy);
+      circleEls[i].setAttribute('r',r);
+      circleEls[i].setAttribute('opacity', Math.max(.15, 1-i*0.06));
+      const nx = cx+Math.cos(ang)*r, ny = cy-Math.sin(ang)*r;
+      vecEls[i].setAttribute('x1',cx); vecEls[i].setAttribute('y1',cy);
+      vecEls[i].setAttribute('x2',nx); vecEls[i].setAttribute('y2',ny);
+      vecEls[i].setAttribute('opacity', Math.max(.25, 1-i*0.06));
+      cx=nx; cy=ny;
+    });
+    tip.setAttribute('cx',cx); tip.setAttribute('cy',cy);
+
+    // trace: resample the whole visible window fresh each frame.
+    // newest sample (age 0) sits at traceX0; older samples sit further right.
+    const STEPS=110;
+    let dI='', dA='';
+    for(let s=0;s<=STEPS;s++){
+      const x = traceX0 + (traceX1-traceX0)*s/STEPS;
+      const age = (x-traceX0)/pxPerRad;      // radians in the past
+      const thSample = theta - age;
+      const yI = cyStack - IDEAL[waveType](thSample)*scale;
+      const yA = cyStack - partialSum(terms,thSample)*scale;
+      dI += (s===0?'M':'L')+x.toFixed(1)+' '+yI.toFixed(1);
+      dA += (s===0?'M':'L')+x.toFixed(1)+' '+yA.toFixed(1);
+    }
+    idealPath.setAttribute('d',dI);
+    approxPath.setAttribute('d',dA);
+
+    const curVal = partialSum(terms, theta);
+    const curY = cyStack - curVal*scale;
+    connector.setAttribute('x1',cx); connector.setAttribute('y1',cy);
+    connector.setAttribute('x2',traceX0); connector.setAttribute('y2',curY);
+    nowDot.setAttribute('cx',traceX0); nowDot.setAttribute('cy',curY);
+
+    txt('r-theta', (theta%(2*Math.PI)>=0? (theta%(2*Math.PI)) : (theta%(2*Math.PI)+2*Math.PI)).toFixed(2)+' rad');
+    txt('r-f', curVal.toFixed(3));
+  }
+
+  function loop(){
+    if(!paused) theta += 0.018*speed;
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // ---- UI ---------------------------------------------------------------
+  document.getElementById('waveBtns').addEventListener('click',e=>{
+    const b=e.target.closest('button[data-w]'); if(!b) return;
+    document.querySelectorAll('#waveBtns .btn').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active'); waveType=b.dataset.w; rebuild();
+  });
+  const sN=document.getElementById('s-n');
+  sN.addEventListener('input',e=>{ N=+e.target.value; txt('l-n',N); rebuild(); });
+  const sSpeed=document.getElementById('s-speed');
+  sSpeed.addEventListener('input',e=>{ speed=+e.target.value; txt('l-speed',speed.toFixed(2)+'×'); });
+  document.getElementById('pause').addEventListener('click',e=>{
+    paused=!paused; e.target.textContent=paused?'Resume':'Pause';
+  });
+  document.getElementById('restart').addEventListener('click',()=>{ theta=0; });
+
+  rebuild();
+  loop();
+})();
+</script>
+</body>
+</html>

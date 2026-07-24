@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vector Fields & Phase Portraits</title>
+<style>
+  :root{
+    --ink:#0f1b2d;
+    --paper:#eef2f4;
+    --grid:#d6dee3;
+    --constraint:#0b6e6e;     /* teal — flow arrows */
+    --objgrad:#c2410c;        /* burnt orange — trajectory */
+    --congrad:#1d4ed8;        /* blue — eigen-directions */
+    --aligned:#15803d;
+    --muted:#5b6b7a;
+    --hot:#e11d48;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(120% 80% at 80% -10%, #f6f9fa 0%, var(--paper) 55%) fixed;
+    color:var(--ink);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    display:flex; justify-content:center; align-items:flex-start;
+    padding:clamp(14px,3vw,40px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{
+    width:100%; max-width:1080px;
+    display:grid; grid-template-columns:minmax(0,1.32fr) minmax(260px,1fr);
+    gap:clamp(16px,2.4vw,34px);
+  }
+  header{grid-column:1/-1; margin-bottom:2px}
+  .eyebrow{font-family:"SF Mono",ui-monospace,"Cascadia Mono",Menlo,monospace;
+    font-size:11.5px; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--muted); display:flex; align-items:center; gap:.7em}
+  .eyebrow::before{content:""; width:26px; height:1px; background:var(--muted)}
+  h1{font-size:clamp(26px,4.4vw,40px); font-weight:600; line-height:1.04; letter-spacing:-.01em; margin:.28em 0 .2em}
+  h1 em{font-style:italic; color:var(--constraint)}
+  .lede{font-size:15px; color:var(--muted); max-width:62ch; line-height:1.5}
+
+  .stage{position:relative; background:#fbfdfd; border:1px solid var(--grid);
+    border-radius:14px; overflow:hidden;
+    box-shadow:0 1px 0 #fff inset, 0 18px 40px -28px rgba(15,27,45,.5)}
+  svg{display:block; width:100%; height:auto; touch-action:none; cursor:crosshair}
+
+  .panel{display:flex; flex-direction:column; gap:16px}
+  .card{background:#fbfdfd; border:1px solid var(--grid); border-radius:12px; padding:16px 17px}
+  .card h2{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11px;
+    letter-spacing:.18em; text-transform:uppercase; color:var(--muted); font-weight:500; margin-bottom:12px}
+  .readout{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:13px}
+  .row{display:flex; justify-content:space-between; align-items:baseline; padding:5px 0}
+  .row+.row{border-top:1px dashed var(--grid)}
+  .row .k{color:var(--muted)}
+  .row .v{font-variant-numeric:tabular-nums; font-weight:600}
+  .v.cls{color:var(--congrad)}
+
+  .matrix{display:flex; align-items:center; gap:10px; justify-content:center;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace; margin:2px 0 8px}
+  .matrix .br{font-size:40px; font-weight:200; color:var(--muted); line-height:.9}
+  .mgrid{display:grid; grid-template-columns:auto auto; gap:5px 16px; font-size:14px; font-weight:600}
+  .eqn{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11.5px; color:var(--muted); text-align:center; margin-top:2px}
+
+  .legend{display:flex; flex-direction:column; gap:9px; font-size:13px}
+  .legend .item{display:flex; align-items:center; gap:9px; line-height:1.3}
+  .swatch{width:15px; height:0; border-top-width:3px; border-top-style:solid; flex:none; border-radius:2px}
+  .swatch.dot{height:11px; width:11px; border-top:0; border-radius:50%}
+  .legend code{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12px; color:var(--ink)}
+  .legend .sub{color:var(--muted)}
+
+  .controls{display:flex; flex-direction:column; gap:11px}
+  .ctl label{display:flex; justify-content:space-between; align-items:baseline;
+    font-size:12px; color:var(--muted); margin-bottom:4px;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace}
+  .ctl label b{color:var(--ink); font-weight:600}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:3px;
+    background:var(--grid); border-radius:3px; outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+    background:var(--ink); cursor:pointer; border:2px solid #fbfdfd; box-shadow:0 1px 4px rgba(0,0,0,.3)}
+  input[type=range]::-moz-range-thumb{width:16px; height:16px; border-radius:50%; background:var(--ink);
+    cursor:pointer; border:2px solid #fbfdfd}
+  .presets{display:flex; gap:7px; flex-wrap:wrap}
+  .pbtn{flex:1; min-width:58px; appearance:none; border:1px solid var(--constraint); background:transparent;
+    color:var(--constraint); font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:10px;
+    letter-spacing:.02em; padding:8px 5px; border-radius:8px; cursor:pointer; text-transform:uppercase;
+    transition:background .15s,color .15s}
+  .pbtn:hover{background:var(--constraint); color:#fff}
+  .clr{appearance:none; border:1px solid var(--muted); background:transparent; color:var(--muted);
+    font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11px; padding:8px; border-radius:8px;
+    cursor:pointer; text-transform:uppercase; transition:background .15s,color .15s}
+  .clr:hover{background:var(--muted); color:#fff}
+  .foot{grid-column:1/-1; font-size:12.5px; color:var(--muted); line-height:1.55;
+    border-top:1px solid var(--grid); padding-top:14px; max-width:84ch}
+  .foot b{color:var(--ink); font-weight:600}
+  @media(max-width:760px){.wrap{grid-template-columns:1fr}.panel{order:2}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Vector fields · phase portraits</div>
+    <h1>Every point tells you which way to <em>flow</em>.</h1>
+    <p class="lede">A dynamical system <i>x&#775; = A x</i> assigns a little arrow to every point — the direction the state moves next. Follow the arrows and you get a <b>trajectory</b>; the whole picture is the <b>phase portrait</b>. The eigenvalues of <i>A</i> decide the character of the fixed point at the origin: a stable spiral, an outward spiral, a saddle, or an orbiting center. Click anywhere to release a particle and watch it flow.</p>
+  </header>
+
+  <div class="stage">
+    <svg id="viz" viewBox="0 0 560 520" aria-label="A vector field for a linear system with streamlines and clickable trajectories"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>System &nbsp;x&#775; = A x</h2>
+      <div class="matrix">
+        <span class="br">[</span>
+        <div class="mgrid">
+          <span id="a00">0.0</span><span id="a01">1.0</span>
+          <span id="a10">-1.0</span><span id="a11">-0.3</span>
+        </div>
+        <span class="br">]</span>
+      </div>
+      <div class="readout">
+        <div class="row"><span class="k">trace / det</span><span class="v" id="r-trdet">—</span></div>
+        <div class="row"><span class="k">eigenvalues</span><span class="v" id="r-eig">—</span></div>
+        <div class="row"><span class="k">classification</span><span class="v cls" id="r-class">—</span></div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Entries of A</h2>
+      <div class="ctl"><label for="s-a00"><span>a&#8321;&#8321;</span><b id="l-a00">0.00</b></label><input type="range" id="s-a00" min="-2" max="2" step="0.05" value="0"></div>
+      <div class="ctl"><label for="s-a01"><span>a&#8321;&#8322;</span><b id="l-a01">1.00</b></label><input type="range" id="s-a01" min="-2" max="2" step="0.05" value="1"></div>
+      <div class="ctl"><label for="s-a10"><span>a&#8322;&#8321;</span><b id="l-a10">-1.00</b></label><input type="range" id="s-a10" min="-2" max="2" step="0.05" value="-1"></div>
+      <div class="ctl"><label for="s-a11"><span>a&#8322;&#8322;</span><b id="l-a11">-0.30</b></label><input type="range" id="s-a11" min="-2" max="2" step="0.05" value="-0.3"></div>
+      <div class="presets">
+        <button class="pbtn" data-p="spiral">Stable spiral</button>
+        <button class="pbtn" data-p="unstable">Unstable</button>
+        <button class="pbtn" data-p="saddle">Saddle</button>
+        <button class="pbtn" data-p="center">Center</button>
+      </div>
+      <button class="clr" id="clear">Clear trajectories</button>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="item"><span class="swatch" style="border-top-color:var(--constraint)"></span><div><code>flow arrows</code> <span class="sub">— direction of x&#775; at each point</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--objgrad)"></span><div><code>trajectory</code> <span class="sub">— click to release a particle</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--congrad)"></span><div><code>eigen-directions</code> <span class="sub">— invariant lines (real case)</span></div></div>
+        <div class="item"><span class="swatch dot" style="background:var(--hot)"></span><div><span class="sub">fixed point at the origin</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    The fixed point's fate is read straight off the trace and determinant. Real eigenvalues of the <b>same sign</b> give a node (both negative &rarr; everything decays in, stable; both positive &rarr; blows out); <b>opposite signs</b> give a <b>saddle</b> — stable along one eigen-line, unstable along the other. Complex eigenvalues give a <b>spiral</b> whose winding decays or grows with the sign of the real part <b>&frac12; tr A</b>, and a pure imaginary pair (<b>tr A = 0, det A &gt; 0</b>) gives closed orbits — a <b>center</b>. This is the phase-plane analysis behind pendulum and oscillator dynamics, the stability check for any linearized controller or robot balance loop, and the geometric heart of how nonlinear systems behave near their equilibria.
+  </p>
+</div>
+
+<script>
+(function(){
+  const svg=document.getElementById('viz');
+  const NS='http://www.w3.org/2000/svg';
+  const W=560, H=520;
+  const cx=W/2, cy=H/2, scale=52;         // px per unit; domain ~[-5,5]
+  const dom=5;
+  const SX=x=>cx+x*scale, SY=y=>cy-y*scale;
+  const WX=px=>(px-cx)/scale, WY=py=>(cy-py)/scale;
+
+  let A=[[0,1],[-1,-0.3]];
+
+  function getCSS(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function mk(tag,a){ const e=document.createElementNS(NS,tag); if(a) for(const k in a) e.setAttribute(k,a[k]); return e; }
+  function txt(id,s){ document.getElementById(id).textContent=s; }
+  function fld(x,y){ return [A[0][0]*x+A[0][1]*y, A[1][0]*x+A[1][1]*y]; }
+
+  const gGrid=mk('g'), gField=mk('g'), gEig=mk('g'), gTraj=mk('g'), gFixed=mk('g');
+  svg.append(gGrid,gField,gEig,gTraj,gFixed);
+
+  (function grid(){
+    for(let i=-5;i<=5;i++){
+      gGrid.append(mk('line',{x1:SX(i),y1:SY(-dom),x2:SX(i),y2:SY(dom),stroke:'#eef3f5','stroke-width':i===0?1.4:1}));
+      gGrid.append(mk('line',{x1:SX(-dom),y1:SY(i),x2:SX(dom),y2:SY(i),stroke:'#eef3f5','stroke-width':i===0?1.4:1}));
+    }
+  })();
+
+  // arrow grid
+  const arrowEls=[];
+  const step=0.9;
+  for(let gx=-dom+0.5; gx<=dom-0.4; gx+=step)
+    for(let gy=-dom+0.5; gy<=dom-0.4; gy+=step){
+      const line=mk('line',{stroke:getCSS('--constraint'),'stroke-width':1.5,'stroke-linecap':'round'});
+      const head=mk('path',{fill:getCSS('--constraint')});
+      gField.append(line,head);
+      arrowEls.push({gx,gy,line,head});
+    }
+
+  const eig1=mk('line',{stroke:getCSS('--congrad'),'stroke-width':2,'stroke-dasharray':'6 4','opacity':.85});
+  const eig2=mk('line',{stroke:getCSS('--congrad'),'stroke-width':2,'stroke-dasharray':'6 4','opacity':.85});
+  gEig.append(eig1,eig2);
+
+  gFixed.append(mk('circle',{cx:SX(0),cy:SY(0),r:5.5,fill:getCSS('--hot'),stroke:'#fff','stroke-width':2}));
+
+  // ---- eigen -------------------------------------------------------------
+  function eig(){
+    const a=A[0][0],b=A[0][1],c=A[1][0],d=A[1][1];
+    const tr=a+d, det=a*d-b*c, disc=tr*tr-4*det;
+    return {tr,det,disc,a,b,c,d};
+  }
+  function eigvec(l){
+    const {a,b,c,d}=eig();
+    let vx,vy;
+    if(Math.abs(b)>1e-9||Math.abs(a-l)>1e-9){ vx=-b; vy=a-l; } else { vx=d-l; vy=-c; }
+    const n=Math.hypot(vx,vy)||1; return [vx/n,vy/n];
+  }
+
+  function renderField(){
+    const maxMag=Math.max(...arrowEls.map(e=>Math.hypot(...fld(e.gx,e.gy))),1e-6);
+    arrowEls.forEach(e=>{
+      const [vx,vy]=fld(e.gx,e.gy);
+      const m=Math.hypot(vx,vy)||1e-9;
+      const len=0.16+0.30*(m/maxMag);            // scale arrow, keep readable
+      const ux=vx/m, uy=vy/m;
+      const x0=e.gx-ux*len/2, y0=e.gy-uy*len/2;
+      const x1=e.gx+ux*len/2, y1=e.gy+uy*len/2;
+      e.line.setAttribute('x1',SX(x0)); e.line.setAttribute('y1',SY(y0));
+      e.line.setAttribute('x2',SX(x1)); e.line.setAttribute('y2',SY(y1));
+      const ax=SX(x1), ay=SY(y1), ang=Math.atan2(SY(y1)-SY(y0),SX(x1)-SX(x0)), s=5;
+      e.head.setAttribute('d',`M${ax} ${ay}L${ax-s*Math.cos(ang-0.5)} ${ay-s*Math.sin(ang-0.5)}L${ax-s*Math.cos(ang+0.5)} ${ay-s*Math.sin(ang+0.5)}Z`);
+      const op=0.28+0.55*(m/maxMag);
+      e.line.setAttribute('opacity',op); e.head.setAttribute('opacity',op);
+    });
+
+    const E=eig();
+    txt('r-trdet',`${E.tr.toFixed(2)} / ${E.det.toFixed(2)}`);
+    if(E.disc>=0){
+      const s=Math.sqrt(E.disc), l1=(E.tr+s)/2, l2=(E.tr-s)/2;
+      txt('r-eig',`${l1.toFixed(2)}, ${l2.toFixed(2)}`);
+      const v1=eigvec(l1), v2=eigvec(l2), L=dom;
+      eig1.style.opacity=.85; eig2.style.opacity=.85;
+      eig1.setAttribute('x1',SX(-v1[0]*L)); eig1.setAttribute('y1',SY(-v1[1]*L));
+      eig1.setAttribute('x2',SX(v1[0]*L)); eig1.setAttribute('y2',SY(v1[1]*L));
+      eig2.setAttribute('x1',SX(-v2[0]*L)); eig2.setAttribute('y1',SY(-v2[1]*L));
+      eig2.setAttribute('x2',SX(v2[0]*L)); eig2.setAttribute('y2',SY(v2[1]*L));
+      let cls;
+      if(l1*l2<0) cls='saddle';
+      else if(l1<0&&l2<0) cls='stable node';
+      else if(l1>0&&l2>0) cls='unstable node';
+      else cls='degenerate';
+      txt('r-class',cls);
+    } else {
+      eig1.style.opacity=0; eig2.style.opacity=0;
+      const re=(E.tr/2), im=Math.sqrt(-E.disc)/2;
+      txt('r-eig',`${re.toFixed(2)} ± ${im.toFixed(2)}i`);
+      let cls;
+      if(Math.abs(re)<0.03) cls='center (closed orbits)';
+      else if(re<0) cls='stable spiral';
+      else cls='unstable spiral';
+      txt('r-class',cls);
+    }
+  }
+
+  // ---- trajectories (RK4) ------------------------------------------------
+  const trajectories=[];
+  function addTrajectory(x0,y0){
+    const path=mk('path',{fill:'none',stroke:getCSS('--objgrad'),'stroke-width':2,'stroke-linecap':'round','opacity':.9});
+    gTraj.append(path);
+    const head=mk('circle',{r:3.5,fill:getCSS('--objgrad')});
+    gTraj.append(head);
+    trajectories.push({x:x0,y:y0,pts:[[x0,y0]],path,head});
+  }
+  function stepTraj(tr,dt){
+    // integrate both forward for streamline shape (bounded)
+    let {x,y}=tr;
+    const k1=fld(x,y);
+    const k2=fld(x+0.5*dt*k1[0], y+0.5*dt*k1[1]);
+    const k3=fld(x+0.5*dt*k2[0], y+0.5*dt*k2[1]);
+    const k4=fld(x+dt*k3[0], y+dt*k3[1]);
+    x+=dt/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]);
+    y+=dt/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]);
+    tr.x=x; tr.y=y; tr.pts.push([x,y]);
+    if(tr.pts.length>600) tr.pts.shift();
+  }
+  function drawTraj(tr){
+    let d='';
+    tr.pts.forEach((p,i)=>{ d+=(i===0?'M':'L')+SX(p[0]).toFixed(1)+' '+SY(p[1]).toFixed(1); });
+    tr.path.setAttribute('d',d);
+    tr.head.setAttribute('cx',SX(tr.x)); tr.head.setAttribute('cy',SY(tr.y));
+  }
+
+  svg.addEventListener('pointerdown',e=>{
+    const r=svg.getBoundingClientRect();
+    const px=(e.clientX-r.left)*(W/r.width), py=(e.clientY-r.top)*(H/r.height);
+    addTrajectory(WX(px),WY(py));
+  });
+  document.getElementById('clear').addEventListener('click',()=>{
+    trajectories.forEach(t=>{ t.path.remove(); t.head.remove(); });
+    trajectories.length=0;
+  });
+
+  // ---- UI ----------------------------------------------------------------
+  const ids=[['s-a00','l-a00','a00',0,0],['s-a01','l-a01','a01',0,1],['s-a10','l-a10','a10',1,0],['s-a11','l-a11','a11',1,1]];
+  ids.forEach(([sid,lid,cid,i,j])=>{
+    document.getElementById(sid).addEventListener('input',e=>{
+      A[i][j]=+e.target.value; document.getElementById(lid).textContent=A[i][j].toFixed(2);
+      document.getElementById(cid).textContent=A[i][j].toFixed(2); renderField();
+    });
+  });
+  function setMatrix(m){
+    A=m.map(r=>r.slice());
+    ids.forEach(([sid,lid,cid,i,j])=>{ document.getElementById(sid).value=A[i][j];
+      document.getElementById(lid).textContent=A[i][j].toFixed(2);
+      document.getElementById(cid).textContent=A[i][j].toFixed(2); });
+    renderField();
+  }
+  const PRESETS={
+    spiral:[[-0.3,1.2],[-1.2,-0.3]],
+    unstable:[[0.3,1.2],[-1.2,0.3]],
+    saddle:[[1,0.5],[0.5,-1]],
+    center:[[0,1.4],[-1.4,0]],
+  };
+  document.querySelectorAll('.pbtn').forEach(b=>b.addEventListener('click',()=>{
+    setMatrix(PRESETS[b.dataset.p]);
+  }));
+
+  // ---- loop --------------------------------------------------------------
+  renderField();
+  (function loop(){
+    const dt=0.02;
+    trajectories.forEach(tr=>{
+      const m=Math.hypot(...fld(tr.x,tr.y));
+      if(m>1e-4 && Math.abs(tr.x)<20 && Math.abs(tr.y)<20) stepTraj(tr,dt);
+      drawTraj(tr);
+    });
+    requestAnimationFrame(loop);
+  })();
+})();
+</script>
+</body>
+</html>

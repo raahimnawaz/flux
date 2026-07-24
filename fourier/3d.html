@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fourier Transform — Winding Machine</title>
+<style>
+  :root{
+    --ink:#0f1b2d; --paper:#0c1420; --panel:#121d2c; --line:#243345;
+    --muted:#8295a8; --constraint:#1ab7b7; --max:#34d399; --min:#60a5fa;
+    --hot:#fb3b6b; --amber:#e8a33d;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(120% 90% at 75% -10%, #16243a 0%, var(--paper) 60%) fixed;
+    color:#e9eef3; font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    display:flex; justify-content:center; padding:clamp(12px,2.4vw,32px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{width:100%; max-width:1120px; display:grid;
+    grid-template-columns:minmax(0,1.4fr) minmax(248px,.92fr); gap:clamp(14px,2vw,28px)}
+  header{grid-column:1/-1}
+  .eyebrow{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11px;
+    letter-spacing:.22em; text-transform:uppercase; color:var(--constraint);
+    display:flex; align-items:center; gap:.7em}
+  .eyebrow::before{content:""; width:26px; height:1px; background:var(--constraint)}
+  h1{font-size:clamp(24px,4vw,38px); font-weight:600; line-height:1.05;
+    letter-spacing:-.01em; margin:.3em 0 .22em}
+  h1 em{font-style:italic; color:var(--amber)}
+  .lede{font-size:14.5px; color:var(--muted); max-width:66ch; line-height:1.5}
+
+  .stage{position:relative; border:1px solid var(--line); border-radius:14px;
+    overflow:hidden; background:#0a121d; min-height:420px;
+    box-shadow:0 20px 50px -30px rgba(0,0,0,.8)}
+  #gl{display:block; width:100%; height:520px; touch-action:none; cursor:grab}
+  #gl.drag{cursor:grabbing}
+  .hint{position:absolute; left:14px; bottom:12px; font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:10.5px; letter-spacing:.04em; color:#5f7488; pointer-events:none}
+
+  .panel{display:flex; flex-direction:column; gap:14px}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:15px 16px}
+  .card h2{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:10.5px;
+    letter-spacing:.18em; text-transform:uppercase; color:var(--muted); font-weight:500; margin-bottom:11px}
+  .readout{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12.5px}
+  .row{display:flex; justify-content:space-between; align-items:baseline; padding:5px 0}
+  .row+.row{border-top:1px dashed var(--line)}
+  .row .k{color:var(--muted)} .row .v{font-variant-numeric:tabular-nums; font-weight:600}
+  .v.lam{color:var(--min)} .v.mag{color:var(--amber)}
+
+  .spectrum{margin-top:4px}
+  #spec{display:block; width:100%; height:auto; border-radius:8px; background:#0c1622}
+
+  .legend{display:flex; flex-direction:column; gap:8px; font-size:12.5px}
+  .legend .item{display:flex; align-items:center; gap:9px; line-height:1.25}
+  .sw{width:14px; height:0; border-top-width:3px; border-top-style:solid; flex:none; border-radius:2px}
+  .sw.dot{height:11px; width:11px; border-top:0; border-radius:50%}
+  .legend code{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11.5px; color:#cdd9e4}
+  .legend .sub{color:var(--muted)}
+
+  .controls{display:flex; flex-direction:column; gap:12px}
+  .ctl label{display:flex; justify-content:space-between; align-items:baseline;
+    font-size:12px; color:var(--muted); margin-bottom:5px;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace}
+  .ctl label b{color:#e9eef3; font-weight:600}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:3px;
+    background:#26384c; border-radius:3px; outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:15px; height:15px;
+    border-radius:50%; background:#e9eef3; cursor:pointer; border:2px solid var(--panel)}
+  input[type=range]::-moz-range-thumb{width:15px; height:15px; border-radius:50%;
+    background:#e9eef3; cursor:pointer; border:2px solid var(--panel)}
+  .btns{display:flex; gap:8px; flex-wrap:wrap}
+  .btn{flex:1; min-width:70px; appearance:none; border:1px solid var(--constraint);
+    background:transparent; color:var(--constraint); font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:11px; letter-spacing:.03em; padding:9px 8px; border-radius:8px; cursor:pointer;
+    text-transform:uppercase; transition:background .15s,color .15s}
+  .btn:hover{background:var(--constraint); color:#06141a}
+  .btn.alt{border-color:var(--muted); color:var(--muted)}
+  .btn.alt:hover{background:var(--muted); color:#0c1420}
+
+  .foot{grid-column:1/-1; font-size:12.5px; color:var(--muted); line-height:1.55;
+    border-top:1px solid var(--line); padding-top:13px; max-width:88ch}
+  .foot b{color:#e9eef3; font-weight:600}
+  .kbd{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11px;
+    border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:1px 5px}
+  @media(max-width:780px){.wrap{grid-template-columns:1fr}.panel{order:2}#gl{height:440px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Fourier transform · 3D</div>
+    <h1>Wind a signal around a circle and watch it <em>lean</em>.</h1>
+    <p class="lede">Take a signal <i>g(t)</i> and wrap it around a cylinder, completing one turn every <b>1/f</b> seconds. At most winding frequencies the wrapped curve is balanced and its center of mass sits near the axis. But when <i>f</i> matches a frequency actually present in <i>g</i>, the coils stack in phase and the whole shape lurches off-center — that off-centeredness <b>is</b> <i>|X(f)|</i>, the Fourier transform. Sweep <i>f</i> and the peaks of the spectrum light up.</p>
+  </header>
+
+  <div class="stage">
+    <canvas id="gl"></canvas>
+    <div class="hint">drag to orbit · scroll to zoom</div>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>State</h2>
+      <div class="readout">
+        <div class="row"><span class="k">winding freq f</span><span class="v lam" id="r-f">—</span></div>
+        <div class="row"><span class="k">center of mass |X(f)|</span><span class="v mag" id="r-mag">—</span></div>
+        <div class="row"><span class="k">CoM angle</span><span class="v" id="r-ang">—</span></div>
+      </div>
+      <div class="spectrum">
+        <div class="mlabel" style="display:flex;justify-content:space-between;margin:10px 0 6px;font-family:'SF Mono',ui-monospace,Menlo,monospace;font-size:10.5px;color:var(--muted)"><span>magnitude spectrum |X(f)|</span><span id="spec-peak" style="color:var(--amber)"></span></div>
+        <svg id="spec" viewBox="0 0 260 96" aria-label="Magnitude spectrum with a moving marker at the current winding frequency"></svg>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Controls</h2>
+      <div class="ctl">
+        <label for="s-f"><span>winding frequency f</span><b id="l-f">2.00 Hz</b></label>
+        <input type="range" id="s-f" min="0.2" max="10" step="0.02" value="2">
+      </div>
+      <div class="btns">
+        <button class="btn" id="sweep">▶ Sweep</button>
+        <button class="btn alt" id="p3">f → 3</button>
+        <button class="btn alt" id="p7">f → 7</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>The signal</h2>
+      <div class="readout" style="line-height:1.5;color:var(--muted)">
+        g(t) = cos(2&pi;·<b style="color:#e9eef3">3</b>t) + &half;·cos(2&pi;·<b style="color:#e9eef3">7</b>t)<br>
+        <span style="font-size:11px">two pure tones — one at 3 Hz, one weaker at 7 Hz</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="item"><span class="sw" style="border-top-color:var(--constraint)"></span><div><code>wound signal</code> <span class="sub">— g(t) wrapped at freq f</span></div></div>
+        <div class="item"><span class="sw dot" style="background:var(--amber)"></span><div><code>center of mass</code> <span class="sub">— average of the coil</span></div></div>
+        <div class="item"><span class="sw dot" style="background:var(--hot)"></span><div><span class="sub">winding head (t advancing)</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    Formally <b>X(f) = &int; g(t) e<sup>&minus;2&pi;ift</sup> dt</b> — multiplying by <b>e<sup>&minus;2&pi;ift</sup></b> is exactly "wind <i>g</i> around the origin at frequency <i>f</i>," and the integral is "find the center of mass." When <i>f</i> is off-resonance the coil is symmetric and the integral cancels to nearly zero; when <i>f</i> hits a tone in the signal every wrap lands on top of the last, the mass piles up on one side, and <b>|X(f)|</b> spikes. That is why the spectrum below has sharp peaks at <b>3</b> and <b>7</b> Hz (the second half as tall, matching its ½ amplitude). This transform is the workhorse of signal processing: filtering, audio EQ, MRI reconstruction, and detecting a motor's vibration signature all come down to reading these peaks. <span style="white-space:nowrap">Keys: <span class="kbd">←</span> <span class="kbd">→</span> tune f.</span>
+  </p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+  const canvas = document.getElementById('gl');
+  if(!window.THREE){ canvas.insertAdjacentHTML('afterend',
+    '<p style="padding:20px;color:#fb3b6b;font-family:monospace">Could not load 3D library.</p>'); return; }
+
+  // ---------- the signal --------------------------------------------------
+  const A1=1.0, F1=3, A2=0.5, F2=7;
+  function g(t){ return A1*Math.cos(2*Math.PI*F1*t) + A2*Math.cos(2*Math.PI*F2*t); }
+  const T = 1.0;                 // integration window (seconds of signal shown)
+  const NS = 900;                // samples along the wound curve
+
+  let f = 2.0;                   // winding frequency
+  let sweeping = false;
+
+  // ---------- renderer / scene -------------------------------------------
+  const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+
+  scene.add(new THREE.AmbientLight(0xffffff, .6));
+  const hemi = new THREE.HemisphereLight(0x9fd6ff, 0x1a1208, .5); scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xffffff, .9); key.position.set(4,8,5); scene.add(key);
+
+  // world layout: signal winds in the X–Z plane; time advances along +Y.
+  // radius from axis = g(t) mapped to [rMin, rMax]; angle = 2π f t.
+  const yLen = 6.0, rScale = 0.9, rBias = 0.0;
+
+  // ---------- axis + reference rings -------------------------------------
+  (function scaffold(){
+    const axisMat=new THREE.LineBasicMaterial({color:0x2a3d52, transparent:true, opacity:.7});
+    const axis=new THREE.Line(new THREE.BufferGeometry().setFromPoints(
+      [new THREE.Vector3(0,-yLen/2,0), new THREE.Vector3(0,yLen/2,0)]), axisMat);
+    scene.add(axis);
+    // faint unit rings at a few heights
+    const ringMat=new THREE.LineBasicMaterial({color:0x1c3145, transparent:true, opacity:.4});
+    for(let k=-2;k<=2;k++){
+      const pts=[]; for(let i=0;i<=64;i++){ const a=2*Math.PI*i/64;
+        pts.push(new THREE.Vector3(Math.cos(a)*1.3, k*yLen/4.2, Math.sin(a)*1.3)); }
+      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat));
+    }
+  })();
+
+  // ---------- wound curve -------------------------------------------------
+  const woundMat = new THREE.LineBasicMaterial({color:0x1ab7b7});
+  const wound = new THREE.Line(new THREE.BufferGeometry(), woundMat);
+  scene.add(wound);
+
+  // center-of-mass marker + stem to axis
+  const comSphere = new THREE.Mesh(new THREE.SphereGeometry(0.11,24,18),
+    new THREE.MeshStandardMaterial({color:0xe8a33d, emissive:0xe8a33d, emissiveIntensity:.3, roughness:.4}));
+  scene.add(comSphere);
+  const comStem = new THREE.Line(new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({color:0xe8a33d, transparent:true, opacity:.85}));
+  scene.add(comStem);
+  const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.075,20,14),
+    new THREE.MeshStandardMaterial({color:0xfb3b6b, emissive:0xfb3b6b, emissiveIntensity:.35, roughness:.4}));
+  scene.add(headSphere);
+
+  // ---------- compute wound geometry + CoM for a given f -----------------
+  let comX=0, comZ=0, comMag=0, comAng=0;
+  function rebuildWound(){
+    const pos=new Float32Array((NS+1)*3);
+    let sx=0, sz=0;
+    for(let i=0;i<=NS;i++){
+      const t = T*i/NS;
+      const r = rScale*g(t) + 1.3;           // shift so radius stays positive-ish
+      const a = 2*Math.PI*f*t;
+      const x = Math.cos(a)*r, z = Math.sin(a)*r;
+      const y = -yLen/2 + yLen*i/NS;
+      pos[i*3]=x; pos[i*3+1]=y; pos[i*3+2]=z;
+      sx+=x; sz+=z;
+    }
+    wound.geometry.dispose();
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    wound.geometry=geo;
+
+    comX = sx/(NS+1); comZ = sz/(NS+1);
+    comMag = Math.hypot(comX, comZ);
+    comAng = Math.atan2(comZ, comX);
+
+    comSphere.position.set(comX, 0, comZ);
+    const stem=new THREE.BufferGeometry().setFromPoints(
+      [new THREE.Vector3(0,0,0), new THREE.Vector3(comX,0,comZ)]);
+    comStem.geometry.dispose(); comStem.geometry=stem;
+
+    updateReadouts();
+  }
+
+  // true transform magnitude for the spectrum plot (subtract DC offset first)
+  function specMag(freq){
+    let re=0, im=0;
+    const M=400;
+    for(let i=0;i<M;i++){ const t=T*i/M; const val=g(t);
+      re+=val*Math.cos(-2*Math.PI*freq*t); im+=val*Math.sin(-2*Math.PI*freq*t); }
+    return Math.hypot(re,im)/M;
+  }
+
+  // ---------- spectrum SVG -----------------------------------------------
+  const spec=document.getElementById('spec'), SNS='http://www.w3.org/2000/svg';
+  const SW=260, SH=96, padL=6, padR=6, padB=14, padT=8;
+  const fMin=0.2, fMax=10;
+  let specMaxVal=0;
+  (function buildSpec(){
+    const KP=200; let d=''; specMaxVal=0;
+    const vals=[];
+    for(let i=0;i<=KP;i++){ const fr=fMin+(fMax-fMin)*i/KP; const v=specMag(fr);
+      vals.push(v); if(v>specMaxVal) specMaxVal=v; }
+    for(let i=0;i<=KP;i++){ const fr=fMin+(fMax-fMin)*i/KP;
+      const x=padL+(SW-padL-padR)*(fr-fMin)/(fMax-fMin);
+      const y=SH-padB-(SH-padB-padT)*(vals[i]/(specMaxVal||1));
+      d+=(i===0?'M':'L')+x.toFixed(1)+' '+y.toFixed(1);
+    }
+    const curve=document.createElementNS(SNS,'path');
+    curve.setAttribute('d',d); curve.setAttribute('fill','none');
+    curve.setAttribute('stroke','#1ab7b7'); curve.setAttribute('stroke-width','1.6');
+    spec.appendChild(curve);
+    // axis line
+    const ax=document.createElementNS(SNS,'line');
+    ax.setAttribute('x1',padL); ax.setAttribute('y1',SH-padB);
+    ax.setAttribute('x2',SW-padR); ax.setAttribute('y2',SH-padB);
+    ax.setAttribute('stroke','#243345'); ax.setAttribute('stroke-width','1');
+    spec.appendChild(ax);
+    // tick labels at 3 and 7
+    [3,7].forEach(fr=>{
+      const x=padL+(SW-padL-padR)*(fr-fMin)/(fMax-fMin);
+      const tk=document.createElementNS(SNS,'text');
+      tk.setAttribute('x',x); tk.setAttribute('y',SH-3);
+      tk.setAttribute('fill','#5f7488'); tk.setAttribute('font-size','8');
+      tk.setAttribute('text-anchor','middle');
+      tk.setAttribute('font-family','SF Mono, ui-monospace, monospace');
+      tk.textContent=fr; spec.appendChild(tk);
+    });
+  })();
+  const specMarkerLine=document.createElementNS(SNS,'line');
+  specMarkerLine.setAttribute('stroke','#fb3b6b'); specMarkerLine.setAttribute('stroke-width','1.4');
+  spec.appendChild(specMarkerLine);
+  const specMarkerDot=document.createElementNS(SNS,'circle');
+  specMarkerDot.setAttribute('r','3'); specMarkerDot.setAttribute('fill','#fb3b6b');
+  spec.appendChild(specMarkerDot);
+
+  function updateReadouts(){
+    document.getElementById('r-f').textContent=f.toFixed(2)+' Hz';
+    const trueMag=specMag(f);
+    document.getElementById('r-mag').textContent=trueMag.toFixed(3);
+    document.getElementById('r-ang').textContent=(comAng*180/Math.PI).toFixed(0)+'°';
+    document.getElementById('l-f').textContent=f.toFixed(2)+' Hz';
+    // spectrum marker
+    const x=padL+(SW-padL-padR)*(f-fMin)/(fMax-fMin);
+    const y=SH-padB-(SH-padB-padT)*(trueMag/(specMaxVal||1));
+    specMarkerLine.setAttribute('x1',x); specMarkerLine.setAttribute('y1',SH-padB);
+    specMarkerLine.setAttribute('x2',x); specMarkerLine.setAttribute('y2',y);
+    specMarkerDot.setAttribute('cx',x); specMarkerDot.setAttribute('cy',y);
+    const near = (Math.abs(f-3)<0.25||Math.abs(f-7)<0.25);
+    document.getElementById('spec-peak').textContent = near? 'resonance ✓' : '';
+  }
+
+  // ---------- animate winding head ----------------------------------------
+  let headT=0;
+  function animateHead(){
+    headT=(headT+0.006)%1;
+    const t=T*headT;
+    const r=rScale*g(t)+1.3, a=2*Math.PI*f*t;
+    headSphere.position.set(Math.cos(a)*r, -yLen/2+yLen*headT, Math.sin(a)*r);
+  }
+
+  // ---------- orbit controls (shared style) -------------------------------
+  const cam={radius:9.5, theta:0.7, phi:1.15, target:new THREE.Vector3(0,0,0)};
+  function applyCam(){
+    camera.position.set(
+      cam.target.x+cam.radius*Math.sin(cam.phi)*Math.sin(cam.theta),
+      cam.target.y+cam.radius*Math.cos(cam.phi),
+      cam.target.z+cam.radius*Math.sin(cam.phi)*Math.cos(cam.theta));
+    camera.lookAt(cam.target);
+  }
+  const ptrs=new Map(); let lastX=0,lastY=0,pinchD=0;
+  canvas.addEventListener('pointerdown',e=>{ canvas.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptrs.size===1){ lastX=e.clientX; lastY=e.clientY; canvas.classList.add('drag'); }
+    if(ptrs.size===2){ const v=[...ptrs.values()]; pinchD=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y); }
+  });
+  canvas.addEventListener('pointermove',e=>{
+    if(!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptrs.size===1){
+      const dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
+      cam.theta-=dx*0.006; cam.phi=Math.max(0.2,Math.min(1.5,cam.phi-dy*0.006)); applyCam();
+    } else if(ptrs.size===2){
+      const v=[...ptrs.values()]; const d=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y);
+      if(pinchD){ cam.radius=Math.max(5,Math.min(18,cam.radius*pinchD/d)); applyCam(); }
+      pinchD=d;
+    }
+  });
+  function endPtr(e){ ptrs.delete(e.pointerId); if(ptrs.size<2) pinchD=0;
+    if(ptrs.size===0) canvas.classList.remove('drag'); }
+  canvas.addEventListener('pointerup',endPtr);
+  canvas.addEventListener('pointercancel',endPtr);
+  canvas.addEventListener('wheel',e=>{ e.preventDefault();
+    cam.radius=Math.max(5,Math.min(18,cam.radius*(1+e.deltaY*0.0009))); applyCam(); },{passive:false});
+
+  // ---------- UI ----------------------------------------------------------
+  const sF=document.getElementById('s-f');
+  sF.addEventListener('input',e=>{ f=+e.target.value; sweeping=false; rebuildWound(); });
+  document.getElementById('sweep').addEventListener('click',e=>{
+    sweeping=!sweeping; e.target.textContent=sweeping?'❚❚ Stop':'▶ Sweep';
+  });
+  document.getElementById('p3').addEventListener('click',()=>{ f=3; sF.value=3; sweeping=false; rebuildWound(); });
+  document.getElementById('p7').addEventListener('click',()=>{ f=7; sF.value=7; sweeping=false; rebuildWound(); });
+  window.addEventListener('keydown',e=>{
+    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+      f=Math.max(0.2,Math.min(10, f+(e.key==='ArrowRight'?0.04:-0.04)));
+      sF.value=f; sweeping=false; rebuildWound(); e.preventDefault();
+    }
+  });
+
+  // ---------- resize + loop ----------------------------------------------
+  function resize(){ const r=canvas.getBoundingClientRect();
+    renderer.setSize(r.width, r.height, false);
+    camera.aspect=r.width/r.height; camera.updateProjectionMatrix(); }
+  new ResizeObserver(resize).observe(canvas);
+
+  rebuildWound(); applyCam(); resize();
+  (function loop(){
+    if(sweeping){ f+=0.012; if(f>10) f=0.2; sF.value=f; rebuildWound(); }
+    animateHead();
+    renderer.render(scene,camera);
+    requestAnimationFrame(loop);
+  })();
+})();
+</script>
+</body>
+</html>

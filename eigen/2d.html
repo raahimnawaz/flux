@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Eigenvectors — Directions a Map Doesn't Turn</title>
+<style>
+  :root{
+    --ink:#0f1b2d;
+    --paper:#eef2f4;
+    --grid:#d6dee3;
+    --constraint:#0b6e6e;     /* teal — eigenvector 1 */
+    --objgrad:#c2410c;        /* burnt orange — the probe vector v */
+    --congrad:#1d4ed8;        /* blue — eigenvector 2 */
+    --aligned:#15803d;        /* green — aligned (is an eigenvector) */
+    --muted:#5b6b7a;
+    --hot:#e11d48;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(120% 80% at 80% -10%, #f6f9fa 0%, var(--paper) 55%) fixed;
+    color:var(--ink);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    display:flex; justify-content:center; align-items:flex-start;
+    padding:clamp(14px,3vw,40px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{
+    width:100%; max-width:1080px;
+    display:grid; grid-template-columns:minmax(0,1.32fr) minmax(260px,1fr);
+    gap:clamp(16px,2.4vw,34px);
+  }
+  header{grid-column:1/-1; margin-bottom:2px}
+  .eyebrow{
+    font-family:"SF Mono",ui-monospace,"Cascadia Mono",Menlo,monospace;
+    font-size:11.5px; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--muted); display:flex; align-items:center; gap:.7em;
+  }
+  .eyebrow::before{content:""; width:26px; height:1px; background:var(--muted)}
+  h1{font-size:clamp(26px,4.4vw,40px); font-weight:600; line-height:1.04; letter-spacing:-.01em; margin:.28em 0 .2em}
+  h1 em{font-style:italic; color:var(--constraint)}
+  .lede{font-size:15px; color:var(--muted); max-width:62ch; line-height:1.5}
+
+  .stage{
+    position:relative; background:#fbfdfd; border:1px solid var(--grid);
+    border-radius:14px; overflow:hidden;
+    box-shadow:0 1px 0 #fff inset, 0 18px 40px -28px rgba(15,27,45,.5);
+  }
+  svg{display:block; width:100%; height:auto; touch-action:none; cursor:grab}
+  svg.drag{cursor:grabbing}
+
+  .panel{display:flex; flex-direction:column; gap:16px}
+  .card{background:#fbfdfd; border:1px solid var(--grid); border-radius:12px; padding:16px 17px}
+  .card h2{
+    font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:11px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--muted); font-weight:500; margin-bottom:12px;
+  }
+  .readout{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:13px}
+  .row{display:flex; justify-content:space-between; align-items:baseline; padding:5px 0}
+  .row+.row{border-top:1px dashed var(--grid)}
+  .row .k{color:var(--muted)}
+  .row .v{font-variant-numeric:tabular-nums; font-weight:600}
+  .v.l1{color:var(--constraint)} .v.l2{color:var(--congrad)}
+
+  .matrix{display:flex; align-items:center; gap:10px; justify-content:center;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace; margin:2px 0 10px}
+  .matrix .br{font-size:44px; font-weight:200; color:var(--muted); line-height:.9}
+  .mgrid{display:grid; grid-template-columns:auto auto; gap:6px 18px;
+    font-variant-numeric:tabular-nums; font-size:15px; font-weight:600}
+
+  .legend{display:flex; flex-direction:column; gap:9px; font-size:13px}
+  .legend .item{display:flex; align-items:center; gap:9px; line-height:1.3}
+  .swatch{width:15px; height:0; border-top-width:3px; border-top-style:solid; flex:none; border-radius:2px}
+  .swatch.dot{height:11px; width:11px; border-top:0; border-radius:50%}
+  .legend code{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12px; color:var(--ink)}
+  .legend .sub{color:var(--muted)}
+
+  .controls{display:flex; flex-direction:column; gap:11px}
+  .ctl label{display:flex; justify-content:space-between; align-items:baseline;
+    font-size:12px; color:var(--muted); margin-bottom:4px;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace}
+  .ctl label b{color:var(--ink); font-weight:600}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:3px;
+    background:var(--grid); border-radius:3px; outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+    background:var(--ink); cursor:pointer; border:2px solid #fbfdfd; box-shadow:0 1px 4px rgba(0,0,0,.3)}
+  input[type=range]::-moz-range-thumb{width:16px; height:16px; border-radius:50%; background:var(--ink);
+    cursor:pointer; border:2px solid #fbfdfd}
+  .presets{display:flex; gap:7px; flex-wrap:wrap}
+  .pbtn{flex:1; min-width:64px; appearance:none; border:1px solid var(--constraint); background:transparent;
+    color:var(--constraint); font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:10.5px;
+    letter-spacing:.02em; padding:8px 6px; border-radius:8px; cursor:pointer; text-transform:uppercase;
+    transition:background .15s,color .15s}
+  .pbtn:hover{background:var(--constraint); color:#fff}
+  .foot{grid-column:1/-1; font-size:12.5px; color:var(--muted); line-height:1.55;
+    border-top:1px solid var(--grid); padding-top:14px; max-width:84ch}
+  .foot b{color:var(--ink); font-weight:600}
+  @media(max-width:760px){.wrap{grid-template-columns:1fr}.panel{order:2}}
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Eigenvectors &amp; eigenvalues</div>
+    <h1>The directions a matrix <em>doesn't turn</em>.</h1>
+    <p class="lede">A matrix <i>A</i> takes every vector and moves it. Most vectors get rotated <i>and</i> stretched. But a special few come out pointing the same way they went in — only scaled. Those are the <b>eigenvectors</b>, and the scale factor is the <b>eigenvalue</b> <i>&lambda;</i>. Drag the orange probe around the circle: watch <i>Av</i> swing, and light up green exactly when <i>v</i> lands on an eigen-direction.</p>
+  </header>
+
+  <div class="stage">
+    <svg id="viz" viewBox="0 0 560 520" aria-label="A vector on the unit circle and its image under matrix A, with eigenvectors marked"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>Matrix A</h2>
+      <div class="matrix">
+        <span class="br">[</span>
+        <div class="mgrid">
+          <span id="a00">1.2</span><span id="a01">0.6</span>
+          <span id="a10">0.3</span><span id="a11">1.0</span>
+        </div>
+        <span class="br">]</span>
+      </div>
+      <div class="readout">
+        <div class="row"><span class="k">trace / det</span><span class="v" id="r-trdet">—</span></div>
+        <div class="row"><span class="k">eigenvalue &lambda;&#8321;</span><span class="v l1" id="r-l1">—</span></div>
+        <div class="row"><span class="k">eigenvalue &lambda;&#8322;</span><span class="v l2" id="r-l2">—</span></div>
+        <div class="row"><span class="k">type</span><span class="v" id="r-type">—</span></div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Entries of A</h2>
+      <div class="ctl"><label for="s-a00"><span>a&#8321;&#8321;</span><b id="l-a00">1.20</b></label><input type="range" id="s-a00" min="-2" max="2" step="0.05" value="1.2"></div>
+      <div class="ctl"><label for="s-a01"><span>a&#8321;&#8322;</span><b id="l-a01">0.60</b></label><input type="range" id="s-a01" min="-2" max="2" step="0.05" value="0.6"></div>
+      <div class="ctl"><label for="s-a10"><span>a&#8322;&#8321;</span><b id="l-a10">0.30</b></label><input type="range" id="s-a10" min="-2" max="2" step="0.05" value="0.3"></div>
+      <div class="ctl"><label for="s-a11"><span>a&#8322;&#8322;</span><b id="l-a11">1.00</b></label><input type="range" id="s-a11" min="-2" max="2" step="0.05" value="1.0"></div>
+      <div class="presets">
+        <button class="pbtn" data-p="stretch">Stretch</button>
+        <button class="pbtn" data-p="shear">Shear</button>
+        <button class="pbtn" data-p="rot">Rotate</button>
+        <button class="pbtn" data-p="saddle">Saddle</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="item"><span class="swatch dot" style="background:var(--grid);background:#cbd5db"></span><div><span class="sub">unit circle of inputs &rarr; ellipse of outputs</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--objgrad)"></span><div><code>v</code> and <code>Av</code> <span class="sub">— probe &amp; its image</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--constraint)"></span><div><code>eigenvector 1</code> <span class="sub">(&lambda;&#8321;)</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--congrad)"></span><div><code>eigenvector 2</code> <span class="sub">(&lambda;&#8322;)</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    Eigen-directions solve <b>Av = &lambda;v</b>: the image is a pure scaling, no turn. They exist as real lines only when the discriminant <b>(tr A)&sup2; &minus; 4·det A &ge; 0</b>; when it's negative the eigenvalues are complex and <i>every</i> real direction gets rotated — that's the <b>Rotate</b> preset, a map with no fixed axis. Eigenvalues run almost all of applied math: <b>|&lambda;|</b> governs whether a dynamical system or control loop is stable (a discrete system is stable when every |&lambda;| &lt; 1); they're the natural frequencies of a vibrating structure, the axes of a covariance ellipse in PCA, and the principal moments of an inertia tensor. Find the invariant directions and a hard problem becomes a set of independent 1-D ones — that is diagonalization.
+  </p>
+</div>
+
+<script>
+(function(){
+  const svg=document.getElementById('viz');
+  const NS='http://www.w3.org/2000/svg';
+  const W=560, H=520;
+  const cx=W/2, cy=H/2, scale=88;
+  const SX=x=>cx+x*scale, SY=y=>cy-y*scale;
+
+  let A=[[1.2,0.6],[0.3,1.0]];
+  let vAng=0.5;
+
+  function getCSS(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function mk(tag,a){ const e=document.createElementNS(NS,tag); if(a) for(const k in a) e.setAttribute(k,a[k]); return e; }
+  function txt(id,s){ document.getElementById(id).textContent=s; }
+
+  const gGrid=mk('g'), gCircle=mk('g'), gEig=mk('g'), gDyn=mk('g');
+  svg.append(gGrid,gCircle,gEig,gDyn);
+
+  (function grid(){
+    for(let i=-2;i<=2;i++){
+      gGrid.append(mk('line',{x1:SX(i),y1:SY(-2.6),x2:SX(i),y2:SY(2.6),stroke:'#e7edf0','stroke-width':i===0?1.4:1}));
+      gGrid.append(mk('line',{x1:SX(-2.6),y1:SY(i),x2:SX(2.6),y2:SY(i),stroke:'#e7edf0','stroke-width':i===0?1.4:1}));
+    }
+  })();
+
+  // input unit circle + output ellipse
+  const inCircle=mk('circle',{cx:SX(0),cy:SY(0),r:scale,fill:'none',stroke:'#cbd5db','stroke-width':1.4,'stroke-dasharray':'3 4'});
+  const outEllipse=mk('path',{fill:'none',stroke:'#9fb0bb','stroke-width':1.6});
+  gCircle.append(inCircle,outEllipse);
+
+  // eigenvector lines (drawn full-span)
+  const eig1=mk('line',{stroke:getCSS('--constraint'),'stroke-width':2.4});
+  const eig2=mk('line',{stroke:getCSS('--congrad'),'stroke-width':2.4});
+  gEig.append(eig1,eig2);
+
+  // probe + image arrows
+  function arrow(color,w){ const g=mk('g');
+    const line=mk('line',{stroke:color,'stroke-width':w||2.8,'stroke-linecap':'round'});
+    const head=mk('path',{fill:color}); g.append(line,head); return {g,line,head}; }
+  function setArrow(a,x0,y0,x1,y1){
+    a.line.setAttribute('x1',SX(x0)); a.line.setAttribute('y1',SY(y0));
+    a.line.setAttribute('x2',SX(x1)); a.line.setAttribute('y2',SY(y1));
+    const ax=SX(x1), ay=SY(y1), ang=Math.atan2(SY(y1)-SY(y0),SX(x1)-SX(x0)), s=9;
+    a.head.setAttribute('d',`M${ax} ${ay}L${ax-s*Math.cos(ang-0.42)} ${ay-s*Math.sin(ang-0.42)}L${ax-s*Math.cos(ang+0.42)} ${ay-s*Math.sin(ang+0.42)}Z`);
+  }
+  const probe=arrow(getCSS('--muted'),2.2);
+  const image=arrow(getCSS('--objgrad'),3);
+  const halo=mk('circle',{r:8,fill:'none','stroke-width':2.5});
+  gDyn.append(probe.g, image.g, halo);
+
+  // ---- eigen of 2x2 ------------------------------------------------------
+  function eig(A){
+    const a=A[0][0],b=A[0][1],c=A[1][0],d=A[1][1];
+    const tr=a+d, det=a*d-b*c, disc=tr*tr-4*det;
+    if(disc>=0){
+      const s=Math.sqrt(disc);
+      const l1=(tr+s)/2, l2=(tr-s)/2;
+      const v1=eigvec(A,l1), v2=eigvec(A,l2);
+      return {real:true,l1,l2,v1,v2,tr,det,disc};
+    } else {
+      const re=tr/2, im=Math.sqrt(-disc)/2;
+      return {real:false,re,im,tr,det,disc};
+    }
+  }
+  function eigvec(A,l){
+    const a=A[0][0],b=A[0][1],c=A[1][0],d=A[1][1];
+    // (A - lI) v = 0
+    let vx,vy;
+    if(Math.abs(b)>1e-9 || Math.abs(a-l)>1e-9){ vx=-b; vy=a-l; }
+    else { vx=d-l; vy=-c; }
+    const n=Math.hypot(vx,vy)||1; return [vx/n,vy/n];
+  }
+
+  function render(){
+    const E=eig(A);
+
+    // output ellipse: image of unit circle
+    let d='';
+    for(let i=0;i<=90;i++){ const th=2*Math.PI*i/90;
+      const x=Math.cos(th), y=Math.sin(th);
+      const ix=A[0][0]*x+A[0][1]*y, iy=A[1][0]*x+A[1][1]*y;
+      d+=(i===0?'M':'L')+SX(ix).toFixed(1)+' '+SY(iy).toFixed(1); }
+    d+='Z'; outEllipse.setAttribute('d',d);
+
+    // eigenvector lines
+    if(E.real){
+      drawLine(eig1,E.v1,true); drawLine(eig2,E.v2,true);
+      txt('r-l1',E.l1.toFixed(3)); txt('r-l2',E.l2.toFixed(3));
+      txt('r-type', (E.l1*E.l2<0)?'real · saddle (opposite signs)':
+        (Math.abs(E.l1)<1&&Math.abs(E.l2)<1)?'real · contracting':'real · distinct axes');
+    } else {
+      eig1.style.opacity=0.12; eig2.style.opacity=0.12;
+      drawLine(eig1,[1,0],false); drawLine(eig2,[0,1],false);
+      txt('r-l1',`${E.re.toFixed(2)} + ${E.im.toFixed(2)}i`);
+      txt('r-l2',`${E.re.toFixed(2)} − ${E.im.toFixed(2)}i`);
+      txt('r-type','complex · rotation (no real axis)');
+    }
+    if(E.real){ eig1.style.opacity=1; eig2.style.opacity=1; }
+    txt('r-trdet', `${E.tr.toFixed(2)} / ${E.det.toFixed(2)}`);
+
+    // probe + image
+    const vx=Math.cos(vAng), vy=Math.sin(vAng);
+    const ix=A[0][0]*vx+A[0][1]*vy, iy=A[1][0]*vx+A[1][1]*vy;
+    setArrow(probe,0,0,vx,vy);
+    setArrow(image,0,0,ix,iy);
+    halo.setAttribute('cx',SX(vx)); halo.setAttribute('cy',SY(vy));
+
+    // aligned? (v parallel to image => eigenvector)
+    const cross=Math.abs(vx*iy-vy*ix);
+    const mag=Math.hypot(ix,iy)||1e-9;
+    const aligned=1-Math.min(1,cross/mag);
+    const on = aligned>0.992 && E.real;
+    halo.setAttribute('stroke', on?getCSS('--aligned'):getCSS('--muted'));
+    halo.setAttribute('opacity', on?1:0.35);
+    image.line.setAttribute('stroke', on?getCSS('--aligned'):getCSS('--objgrad'));
+    image.head.setAttribute('fill', on?getCSS('--aligned'):getCSS('--objgrad'));
+  }
+  function drawLine(el,v,vis){
+    const L=2.5;
+    el.setAttribute('x1',SX(-v[0]*L)); el.setAttribute('y1',SY(-v[1]*L));
+    el.setAttribute('x2',SX(v[0]*L)); el.setAttribute('y2',SY(v[1]*L));
+  }
+
+  // ---- sync matrix UI ----------------------------------------------------
+  const ids=[['s-a00','l-a00','a00',0,0],['s-a01','l-a01','a01',0,1],['s-a10','l-a10','a10',1,0],['s-a11','l-a11','a11',1,1]];
+  ids.forEach(([sid,lid,cid,i,j])=>{
+    document.getElementById(sid).addEventListener('input',e=>{
+      A[i][j]=+e.target.value; document.getElementById(lid).textContent=A[i][j].toFixed(2);
+      document.getElementById(cid).textContent=A[i][j].toFixed(2); render();
+    });
+  });
+  function setMatrix(m){
+    A=m.map(r=>r.slice());
+    ids.forEach(([sid,lid,cid,i,j])=>{
+      document.getElementById(sid).value=A[i][j];
+      document.getElementById(lid).textContent=A[i][j].toFixed(2);
+      document.getElementById(cid).textContent=A[i][j].toFixed(2);
+    });
+    render();
+  }
+  const PRESETS={
+    stretch:[[1.6,0],[0,0.6]],
+    shear:[[1,0.8],[0,1]],
+    rot:[[0.7,-1],[1,0.7]],
+    saddle:[[1.3,0.4],[0.4,-0.9]],
+  };
+  document.querySelectorAll('.pbtn').forEach(b=>b.addEventListener('click',()=>setMatrix(PRESETS[b.dataset.p])));
+
+  // ---- drag probe --------------------------------------------------------
+  let dragging=false;
+  function toAng(evt){
+    const r=svg.getBoundingClientRect();
+    const px=(evt.clientX-r.left)*(W/r.width), py=(evt.clientY-r.top)*(H/r.height);
+    vAng=Math.atan2(-(py-cy),(px-cx)); render();
+  }
+  svg.addEventListener('pointerdown',e=>{ dragging=true; svg.classList.add('drag'); svg.setPointerCapture(e.pointerId); toAng(e); });
+  svg.addEventListener('pointermove',e=>{ if(dragging) toAng(e); });
+  svg.addEventListener('pointerup',()=>{ dragging=false; svg.classList.remove('drag'); });
+  svg.addEventListener('pointercancel',()=>{ dragging=false; svg.classList.remove('drag'); });
+  window.addEventListener('keydown',e=>{
+    if(e.key==='ArrowRight'){ vAng+=0.02; render(); e.preventDefault(); }
+    if(e.key==='ArrowLeft'){ vAng-=0.02; render(); e.preventDefault(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Jacobian — Manipulability Ellipsoid</title>
+<style>
+  :root{
+    --ink:#0f1b2d; --paper:#0c1420; --panel:#121d2c; --line:#243345;
+    --muted:#8295a8; --constraint:#1ab7b7; --max:#34d399; --min:#60a5fa;
+    --hot:#fb3b6b; --amber:#e8a33d;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(120% 90% at 75% -10%, #16243a 0%, var(--paper) 60%) fixed;
+    color:#e9eef3; font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    display:flex; justify-content:center; padding:clamp(12px,2.4vw,32px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{width:100%; max-width:1120px; display:grid;
+    grid-template-columns:minmax(0,1.4fr) minmax(248px,.92fr); gap:clamp(14px,2vw,28px)}
+  header{grid-column:1/-1}
+  .eyebrow{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11px;
+    letter-spacing:.22em; text-transform:uppercase; color:var(--constraint);
+    display:flex; align-items:center; gap:.7em}
+  .eyebrow::before{content:""; width:26px; height:1px; background:var(--constraint)}
+  h1{font-size:clamp(24px,4vw,38px); font-weight:600; line-height:1.05;
+    letter-spacing:-.01em; margin:.3em 0 .22em}
+  h1 em{font-style:italic; color:var(--amber)}
+  .lede{font-size:14.5px; color:var(--muted); max-width:66ch; line-height:1.5}
+
+  .stage{position:relative; border:1px solid var(--line); border-radius:14px;
+    overflow:hidden; background:#0a121d; min-height:420px;
+    box-shadow:0 20px 50px -30px rgba(0,0,0,.8)}
+  #gl{display:block; width:100%; height:520px; touch-action:none; cursor:grab}
+  #gl.drag{cursor:grabbing}
+  .hint{position:absolute; left:14px; bottom:12px; font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:10.5px; letter-spacing:.04em; color:#5f7488; pointer-events:none}
+
+  .panel{display:flex; flex-direction:column; gap:14px}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:15px 16px}
+  .card h2{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:10.5px;
+    letter-spacing:.18em; text-transform:uppercase; color:var(--muted); font-weight:500; margin-bottom:11px}
+  .readout{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12.5px}
+  .row{display:flex; justify-content:space-between; align-items:baseline; padding:5px 0}
+  .row+.row{border-top:1px dashed var(--line)}
+  .row .k{color:var(--muted)} .row .v{font-variant-numeric:tabular-nums; font-weight:600}
+  .v.manip{color:var(--amber)} .v.warn{color:var(--hot)}
+
+  .controls{display:flex; flex-direction:column; gap:12px}
+  .ctl label{display:flex; justify-content:space-between; align-items:baseline;
+    font-size:12px; color:var(--muted); margin-bottom:5px;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace}
+  .ctl label b{color:#e9eef3; font-weight:600}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:3px;
+    background:#26384c; border-radius:3px; outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:15px; height:15px;
+    border-radius:50%; background:#e9eef3; cursor:pointer; border:2px solid var(--panel)}
+  input[type=range]::-moz-range-thumb{width:15px; height:15px; border-radius:50%;
+    background:#e9eef3; cursor:pointer; border:2px solid var(--panel)}
+  .btns{display:flex; gap:8px; flex-wrap:wrap}
+  .btn{flex:1; min-width:88px; appearance:none; border:1px solid var(--constraint);
+    background:transparent; color:var(--constraint); font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:11px; letter-spacing:.03em; padding:9px 8px; border-radius:8px; cursor:pointer;
+    text-transform:uppercase; transition:background .15s,color .15s}
+  .btn:hover{background:var(--constraint); color:#06141a}
+  .btn.alt{border-color:var(--muted); color:var(--muted)}
+  .btn.alt:hover{background:var(--muted); color:#0c1420}
+
+  .legend{display:flex; flex-direction:column; gap:8px; font-size:12.5px}
+  .legend .item{display:flex; align-items:center; gap:9px; line-height:1.25}
+  .sw{width:14px; height:0; border-top-width:3px; border-top-style:solid; flex:none; border-radius:2px}
+  .sw.dot{height:11px; width:11px; border-top:0; border-radius:50%}
+  .legend code{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:11.5px; color:#cdd9e4}
+  .legend .sub{color:var(--muted)}
+
+  .foot{grid-column:1/-1; font-size:12.5px; color:var(--muted); line-height:1.55;
+    border-top:1px solid var(--line); padding-top:13px; max-width:88ch}
+  .foot b{color:#e9eef3; font-weight:600}
+  @media(max-width:780px){.wrap{grid-template-columns:1fr}.panel{order:2}#gl{height:440px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">The Jacobian · manipulability · 3D</div>
+    <h1>The shape of what the hand <em>can do</em>.</h1>
+    <p class="lede">Lift the arm into 3D. A spatial manipulator maps its joint velocities to a 3D end-effector velocity through the Jacobian <b>J</b>. Feed every unit joint-motion through <i>J</i> and the reachable hand velocities trace an ellipsoid. Fat and round means the hand is nimble in every direction; flattened means it's strong one way and helpless another — and when the ellipsoid goes flat, the arm is at a <b>singularity</b>.</p>
+  </header>
+
+  <div class="stage">
+    <canvas id="gl"></canvas>
+    <div class="hint">drag to orbit · scroll to zoom</div>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>Manipulability</h2>
+      <div class="readout">
+        <div class="row"><span class="k">end effector</span><span class="v" id="r-ee">—</span></div>
+        <div class="row"><span class="k">&sigma; (ellipsoid axes)</span><span class="v" id="r-sv">—</span></div>
+        <div class="row"><span class="k">w = &radic;det(JJ<sup>T</sup>)</span><span class="v manip" id="r-w">—</span></div>
+        <div class="row"><span class="k">condition &sigma;<sub>max</sub>/&sigma;<sub>min</sub></span><span class="v" id="r-cond">—</span></div>
+        <div class="row"><span class="k">status</span><span class="v" id="r-status">—</span></div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Joint angles</h2>
+      <div class="ctl">
+        <label for="s-q1"><span>q&#8321; — base yaw</span><b id="l-q1">30°</b></label>
+        <input type="range" id="s-q1" min="-180" max="180" step="1" value="30">
+      </div>
+      <div class="ctl">
+        <label for="s-q2"><span>q&#8322; — shoulder</span><b id="l-q2">50°</b></label>
+        <input type="range" id="s-q2" min="-150" max="150" step="1" value="50">
+      </div>
+      <div class="ctl">
+        <label for="s-q3"><span>q&#8323; — elbow</span><b id="l-q3">70°</b></label>
+        <input type="range" id="s-q3" min="-150" max="150" step="1" value="70">
+      </div>
+      <div class="btns">
+        <button class="btn" id="best">↥ Nimble pose</button>
+        <button class="btn alt" id="sing">↧ Singular</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="item"><span class="sw" style="border-top-color:var(--constraint)"></span><div><code>arm links</code> <span class="sub">— 3 revolute joints</span></div></div>
+        <div class="item"><span class="sw dot" style="background:var(--amber)"></span><div><code>ellipsoid</code> <span class="sub">— reachable hand velocities</span></div></div>
+        <div class="item"><span class="sw dot" style="background:var(--hot)"></span><div><span class="sub">end effector</span></div></div>
+        <div class="item"><span class="sw" style="border-top-color:var(--max)"></span><div><span class="sub">principal axes &sigma;&#8321; &sigma;&#8322; &sigma;&#8323;</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    The velocity ellipsoid's axes are the <b>singular values</b> of <i>J</i> (equivalently, &radic; of the eigenvalues of <i>JJ<sup>T</sup></i>), oriented along its singular vectors — this is the SVD, computed live from the 3×3 Jacobian. The scalar <b>w = &radic;det(JJ<sup>T</sup>)</b> is <b>Yoshikawa's manipulability measure</b>, the ellipsoid's volume; maximizing it keeps a robot away from awkward, near-singular poses. As you drive the arm toward full extension one axis shrinks to zero — the ellipsoid flattens to a disc, then a line, <b>w &rarr; 0</b>, and the hand loses the ability to move in that direction no matter how hard the joints spin. This is exactly the map that resolved-rate and Jacobian-transpose controllers invert, and why singularity-robust (damped least-squares) inverses exist at all.
+  </p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+  const canvas=document.getElementById('gl');
+  if(!window.THREE){ canvas.insertAdjacentHTML('afterend',
+    '<p style="padding:20px;color:#fb3b6b;font-family:monospace">Could not load 3D library.</p>'); return; }
+
+  const L1=1.1, L2=1.4, L3=1.1;              // link lengths
+  let q1=30*Math.PI/180, q2=50*Math.PI/180, q3=70*Math.PI/180;
+
+  // ---------- renderer / scene -------------------------------------------
+  const renderer=new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(42,1,0.1,100);
+  scene.add(new THREE.AmbientLight(0xffffff,.6));
+  scene.add(new THREE.HemisphereLight(0x9fd6ff,0x1a1208,.5));
+  const key=new THREE.DirectionalLight(0xffffff,.9); key.position.set(4,8,5); scene.add(key);
+
+  // ground grid
+  (function floor(){
+    const g=new THREE.Group();
+    const m=new THREE.LineBasicMaterial({color:0x203348,transparent:true,opacity:.5});
+    for(let k=-3;k<=3;k++){
+      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(
+        [new THREE.Vector3(k,0,-3),new THREE.Vector3(k,0,3)]),m));
+      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(
+        [new THREE.Vector3(-3,0,k),new THREE.Vector3(3,0,k)]),m));
+    }
+    scene.add(g);
+  })();
+
+  // ---------- forward kinematics -----------------------------------------
+  // base yaw q1 about world Y; shoulder q2 and elbow q3 pitch in the arm's vertical plane.
+  function fk(a1,a2,a3){
+    const joints=[];
+    const c1=Math.cos(a1), s1=Math.sin(a1);
+    // work in the arm plane: radial distance p, height h
+    let ang=a2;                 // shoulder pitch from horizontal
+    let p=0, h=0;
+    joints.push(planar(p,h));
+    p+=L1*Math.cos(ang); h+=L1*Math.sin(ang);
+    joints.push(planar(p,h));
+    ang+=a3;                    // elbow adds pitch
+    p+=L2*Math.cos(ang); h+=L2*Math.sin(ang);
+    joints.push(planar(p,h));
+    ang+=a3*0.0;                // (wrist fixed relative to elbow here)
+    // third link continues in same direction as elbow for a 3-link chain
+    p+=L3*Math.cos(ang); h+=L3*Math.sin(ang);
+    joints.push(planar(p,h));
+    function planar(pp,hh){ return new THREE.Vector3(pp*c1, hh, pp*s1); }
+    return joints;               // [base, j1, j2, ee]
+  }
+
+  // numerical Jacobian d(ee)/d(q)  (3x3)
+  function jacobian(a1,a2,a3){
+    const eps=1e-5;
+    const base=fk(a1,a2,a3)[3];
+    const cols=[];
+    [[eps,0,0],[0,eps,0],[0,0,eps]].forEach(d=>{
+      const p=fk(a1+d[0],a2+d[1],a3+d[2])[3];
+      cols.push([(p.x-base.x)/eps,(p.y-base.y)/eps,(p.z-base.z)/eps]);
+    });
+    // J[row][col]
+    return [
+      [cols[0][0],cols[1][0],cols[2][0]],
+      [cols[0][1],cols[1][1],cols[2][1]],
+      [cols[0][2],cols[1][2],cols[2][2]],
+    ];
+  }
+
+  // ---------- symmetric 3x3 eigen (Jacobi rotation) ----------------------
+  function eigSym3(A){
+    // A is symmetric 3x3 as array of arrays; returns {values:[], vectors:[[],[],[]] columns}
+    let a=A.map(r=>r.slice());
+    let V=[[1,0,0],[0,1,0],[0,0,1]];
+    for(let sweep=0; sweep<24; sweep++){
+      // find largest off-diagonal
+      let p=0,qi=1,max=Math.abs(a[0][1]);
+      const cand=[[0,1],[0,2],[1,2]];
+      for(const [i,j] of cand){ if(Math.abs(a[i][j])>max){max=Math.abs(a[i][j]); p=i; qi=j;} }
+      if(max<1e-11) break;
+      const app=a[p][p], aqq=a[qi][qi], apq=a[p][qi];
+      const phi=0.5*Math.atan2(2*apq, aqq-app);
+      const c=Math.cos(phi), s=Math.sin(phi);
+      // rotate A
+      for(let k=0;k<3;k++){
+        const akp=a[k][p], akq=a[k][qi];
+        a[k][p]=c*akp - s*akq; a[k][qi]=s*akp + c*akq;
+      }
+      for(let k=0;k<3;k++){
+        const apk=a[p][k], aqk=a[qi][k];
+        a[p][k]=c*apk - s*aqk; a[qi][k]=s*apk + c*aqk;
+      }
+      // accumulate V
+      for(let k=0;k<3;k++){
+        const vkp=V[k][p], vkq=V[k][qi];
+        V[k][p]=c*vkp - s*vkq; V[k][qi]=s*vkp + c*vkq;
+      }
+    }
+    return {values:[a[0][0],a[1][1],a[2][2]], vectors:V};
+  }
+
+  // ---------- arm geometry ------------------------------------------------
+  const linkMat=new THREE.MeshStandardMaterial({color:0x1ab7b7,roughness:.5,metalness:.1});
+  const linkMeshes=[]; const jointMeshes=[];
+  for(let i=0;i<3;i++){
+    const m=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.055,1,16), linkMat);
+    scene.add(m); linkMeshes.push(m);
+  }
+  for(let i=0;i<4;i++){
+    const isEE=i===3;
+    const s=new THREE.Mesh(new THREE.SphereGeometry(isEE?0.11:0.08,20,14),
+      new THREE.MeshStandardMaterial({color:isEE?0xfb3b6b:0x0f4f52,
+        emissive:isEE?0xfb3b6b:0x000000, emissiveIntensity:.3, roughness:.4}));
+    scene.add(s); jointMeshes.push(s);
+  }
+
+  function placeCylinder(mesh,a,b){
+    const dir=new THREE.Vector3().subVectors(b,a);
+    const len=dir.length();
+    mesh.scale.set(1,len,1);
+    mesh.position.copy(a).addScaledVector(dir,0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir.clone().normalize());
+  }
+
+  // ---------- ellipsoid + axes -------------------------------------------
+  const ellip=new THREE.Mesh(new THREE.SphereGeometry(1,32,24),
+    new THREE.MeshStandardMaterial({color:0xe8a33d, transparent:true, opacity:.24,
+      roughness:.6, metalness:0, side:THREE.DoubleSide, depthWrite:false}));
+  scene.add(ellip);
+  const ellipWire=new THREE.LineSegments(
+    new THREE.WireframeGeometry(new THREE.SphereGeometry(1,16,12)),
+    new THREE.LineBasicMaterial({color:0xe8a33d, transparent:true, opacity:.22}));
+  scene.add(ellipWire);
+  const axisLines=[0,1,2].map(()=> {
+    const l=new THREE.Line(new THREE.BufferGeometry(),
+      new THREE.LineBasicMaterial({color:0x34d399, transparent:true, opacity:.9}));
+    scene.add(l); return l;
+  });
+
+  // ---------- update ------------------------------------------------------
+  const ES=0.5;   // ellipsoid display scale
+  function update(){
+    const J=fk(q1,q2,q3);
+    const base=J[0], ee=J[3];
+    placeCylinder(linkMeshes[0], J[0], J[1]);
+    placeCylinder(linkMeshes[1], J[1], J[2]);
+    placeCylinder(linkMeshes[2], J[2], J[3]);
+    J.forEach((p,i)=> jointMeshes[i].position.copy(p));
+
+    const Jm=jacobian(q1,q2,q3);
+    // JJ^T (3x3 symmetric)
+    const M=[[0,0,0],[0,0,0],[0,0,0]];
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+      let s=0; for(let k=0;k<3;k++) s+=Jm[i][k]*Jm[j][k]; M[i][j]=s;
+    }
+    const {values,vectors}=eigSym3(M);
+    const sv=values.map(v=>Math.sqrt(Math.max(0,v))).sort((a,b)=>b-a);
+    // sort eigenpairs together for orientation
+    const idx=[0,1,2].sort((a,b)=>values[b]-values[a]);
+    const sig=idx.map(i=>Math.sqrt(Math.max(0,values[i])));
+
+    // build orientation matrix from eigenvectors (columns), scaled by singular values
+    const R=new THREE.Matrix4();
+    const col=i=>new THREE.Vector3(vectors[0][i],vectors[1][i],vectors[2][i]).normalize();
+    let e0=col(idx[0]), e1=col(idx[1]), e2=col(idx[2]);
+    // ensure right-handed
+    if(e0.clone().cross(e1).dot(e2)<0) e2.multiplyScalar(-1);
+    R.makeBasis(e0,e1,e2);
+
+    const scaleM=new THREE.Matrix4().makeScale(
+      Math.max(sig[0]*ES,0.008), Math.max(sig[1]*ES,0.008), Math.max(sig[2]*ES,0.008));
+    const T=new THREE.Matrix4().makeTranslation(ee.x,ee.y,ee.z);
+    const full=new THREE.Matrix4().multiplyMatrices(T, new THREE.Matrix4().multiplyMatrices(R,scaleM));
+    ellip.matrix.copy(full); ellip.matrixAutoUpdate=false;
+    ellipWire.matrix.copy(full); ellipWire.matrixAutoUpdate=false;
+
+    // principal axis line segments
+    [e0,e1,e2].forEach((e,i)=>{
+      const a=ee.clone().addScaledVector(e, -sig[i]*ES);
+      const b=ee.clone().addScaledVector(e,  sig[i]*ES);
+      axisLines[i].geometry.dispose();
+      axisLines[i].geometry=new THREE.BufferGeometry().setFromPoints([a,b]);
+    });
+
+    // readouts
+    const w=sig[0]*sig[1]*sig[2];
+    const cond= sig[2]>1e-6? sig[0]/sig[2] : Infinity;
+    document.getElementById('r-ee').textContent=`(${ee.x.toFixed(2)}, ${ee.y.toFixed(2)}, ${ee.z.toFixed(2)})`;
+    document.getElementById('r-sv').textContent=`${sig[0].toFixed(2)} ${sig[1].toFixed(2)} ${sig[2].toFixed(2)}`;
+    document.getElementById('r-w').textContent=w.toFixed(3);
+    document.getElementById('r-cond').textContent= isFinite(cond)? cond.toFixed(1) : '∞';
+    const st=document.getElementById('r-status');
+    if(w<0.05 || !isFinite(cond) || cond>18){ st.textContent='SINGULAR — flat'; st.className='v warn'; }
+    else if(cond>7){ st.textContent='ill-conditioned'; st.className='v'; st.style.color=getCSS('--amber'); }
+    else { st.textContent='nimble'; st.className='v'; st.style.color=getCSS('--max'); }
+
+    document.getElementById('l-q1').textContent=Math.round(q1*180/Math.PI)+'°';
+    document.getElementById('l-q2').textContent=Math.round(q2*180/Math.PI)+'°';
+    document.getElementById('l-q3').textContent=Math.round(q3*180/Math.PI)+'°';
+  }
+  function getCSS(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  // ---------- orbit controls ---------------------------------------------
+  const cam={radius:8.5, theta:0.7, phi:1.05, target:new THREE.Vector3(0,1.2,0)};
+  function applyCam(){
+    camera.position.set(
+      cam.target.x+cam.radius*Math.sin(cam.phi)*Math.sin(cam.theta),
+      cam.target.y+cam.radius*Math.cos(cam.phi),
+      cam.target.z+cam.radius*Math.sin(cam.phi)*Math.cos(cam.theta));
+    camera.lookAt(cam.target);
+  }
+  const ptrs=new Map(); let lastX=0,lastY=0,pinchD=0;
+  canvas.addEventListener('pointerdown',e=>{ canvas.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptrs.size===1){ lastX=e.clientX; lastY=e.clientY; canvas.classList.add('drag'); }
+    if(ptrs.size===2){ const v=[...ptrs.values()]; pinchD=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y); }
+  });
+  canvas.addEventListener('pointermove',e=>{
+    if(!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptrs.size===1){
+      const dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
+      cam.theta-=dx*0.006; cam.phi=Math.max(0.16,Math.min(1.5,cam.phi-dy*0.006)); applyCam();
+    } else if(ptrs.size===2){
+      const v=[...ptrs.values()]; const d=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y);
+      if(pinchD){ cam.radius=Math.max(4.5,Math.min(16,cam.radius*pinchD/d)); applyCam(); }
+      pinchD=d;
+    }
+  });
+  function endPtr(e){ ptrs.delete(e.pointerId); if(ptrs.size<2) pinchD=0;
+    if(ptrs.size===0) canvas.classList.remove('drag'); }
+  canvas.addEventListener('pointerup',endPtr);
+  canvas.addEventListener('pointercancel',endPtr);
+  canvas.addEventListener('wheel',e=>{ e.preventDefault();
+    cam.radius=Math.max(4.5,Math.min(16,cam.radius*(1+e.deltaY*0.0009))); applyCam(); },{passive:false});
+
+  // ---------- UI ----------------------------------------------------------
+  const sQ1=document.getElementById('s-q1'), sQ2=document.getElementById('s-q2'), sQ3=document.getElementById('s-q3');
+  sQ1.addEventListener('input',e=>{ q1=+e.target.value*Math.PI/180; update(); });
+  sQ2.addEventListener('input',e=>{ q2=+e.target.value*Math.PI/180; update(); });
+  sQ3.addEventListener('input',e=>{ q3=+e.target.value*Math.PI/180; update(); });
+  function setPose(a1,a2,a3){
+    const f1=q1,f2=q2,f3=q3, t0=performance.now(), dur=520;
+    const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+    if(reduce){ q1=a1;q2=a2;q3=a3; sync(); return; }
+    (function step(now){ const k=Math.min(1,(now-t0)/dur), e=1-Math.pow(1-k,3);
+      q1=f1+(a1-f1)*e; q2=f2+(a2-f2)*e; q3=f3+(a3-f3)*e; sync();
+      if(k<1) requestAnimationFrame(step); })(performance.now());
+  }
+  function sync(){ sQ1.value=Math.round(q1*180/Math.PI); sQ2.value=Math.round(q2*180/Math.PI);
+    sQ3.value=Math.round(q3*180/Math.PI); update(); }
+  document.getElementById('best').addEventListener('click',()=> setPose(30*Math.PI/180, 55*Math.PI/180, 90*Math.PI/180));
+  document.getElementById('sing').addEventListener('click',()=> setPose(30*Math.PI/180, 20*Math.PI/180, 0));
+
+  // ---------- resize + loop ----------------------------------------------
+  function resize(){ const r=canvas.getBoundingClientRect();
+    renderer.setSize(r.width,r.height,false);
+    camera.aspect=r.width/r.height; camera.updateProjectionMatrix(); }
+  new ResizeObserver(resize).observe(canvas);
+
+  update(); applyCam(); resize();
+  (function loop(){ renderer.render(scene,camera); requestAnimationFrame(loop); })();
+})();
+</script>
+</body>
+</html>

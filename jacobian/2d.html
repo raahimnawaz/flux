@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Jacobian — Planar Arm</title>
+<style>
+  :root{
+    --ink:#0f1b2d;
+    --paper:#eef2f4;
+    --grid:#d6dee3;
+    --constraint:#0b6e6e;     /* teal — the arm links */
+    --objgrad:#c2410c;        /* burnt orange — θ1 velocity image */
+    --congrad:#1d4ed8;        /* blue — θ2 velocity image */
+    --aligned:#15803d;        /* green */
+    --muted:#5b6b7a;
+    --hot:#e11d48;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(120% 80% at 80% -10%, #f6f9fa 0%, var(--paper) 55%) fixed;
+    color:var(--ink);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    display:flex; justify-content:center; align-items:flex-start;
+    padding:clamp(14px,3vw,40px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{
+    width:100%; max-width:1120px;
+    display:grid; grid-template-columns:minmax(0,1.32fr) minmax(260px,1fr);
+    gap:clamp(16px,2.4vw,34px);
+  }
+  header{grid-column:1/-1; margin-bottom:2px}
+  .eyebrow{
+    font-family:"SF Mono",ui-monospace,"Cascadia Mono",Menlo,monospace;
+    font-size:11.5px; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--muted); display:flex; align-items:center; gap:.7em;
+  }
+  .eyebrow::before{content:""; width:26px; height:1px; background:var(--muted)}
+  h1{
+    font-size:clamp(26px,4.4vw,40px); font-weight:600; line-height:1.04;
+    letter-spacing:-.01em; margin:.28em 0 .2em;
+  }
+  h1 em{font-style:italic; color:var(--constraint)}
+  .lede{font-size:15px; color:var(--muted); max-width:64ch; line-height:1.5}
+
+  .stage{
+    position:relative; background:#fbfdfd; border:1px solid var(--grid);
+    border-radius:14px; overflow:hidden;
+    box-shadow:0 1px 0 #fff inset, 0 18px 40px -28px rgba(15,27,45,.5);
+  }
+  svg{display:block; width:100%; height:auto; touch-action:none}
+  .grabbable{cursor:grab}
+  .grabbable.drag{cursor:grabbing}
+
+  .panel{display:flex; flex-direction:column; gap:16px}
+  .card{
+    background:#fbfdfd; border:1px solid var(--grid); border-radius:12px;
+    padding:16px 17px;
+  }
+  .card h2{
+    font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:11px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--muted); font-weight:500; margin-bottom:12px;
+  }
+  .readout{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:13px}
+  .row{display:flex; justify-content:space-between; align-items:baseline; padding:5px 0}
+  .row+.row{border-top:1px dashed var(--grid)}
+  .row .k{color:var(--muted)}
+  .row .v{font-variant-numeric:tabular-nums; font-weight:600}
+  .v.det{color:var(--congrad)}
+  .v.warn{color:var(--hot)}
+
+  .matrix{
+    display:flex; align-items:center; gap:10px; justify-content:center;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace; margin:6px 0 2px;
+  }
+  .matrix .br{font-size:44px; font-weight:200; color:var(--muted); line-height:.9}
+  .mgrid{display:grid; grid-template-columns:auto auto; gap:4px 16px;
+    font-variant-numeric:tabular-nums; font-size:14px}
+  .mgrid .c0{color:var(--objgrad); font-weight:600}
+  .mgrid .c1{color:var(--congrad); font-weight:600}
+
+  .legend{display:flex; flex-direction:column; gap:9px; font-size:13px}
+  .legend .item{display:flex; align-items:center; gap:9px; line-height:1.3}
+  .swatch{width:15px; height:0; border-top-width:3px; border-top-style:solid; flex:none; border-radius:2px}
+  .swatch.dot{height:11px; width:11px; border-top:0; border-radius:50%}
+  .legend code{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12px; color:var(--ink)}
+  .legend .sub{color:var(--muted)}
+
+  .controls{display:flex; flex-direction:column; gap:13px}
+  .ctl label{
+    display:flex; justify-content:space-between; align-items:baseline;
+    font-size:12.5px; color:var(--muted); margin-bottom:5px;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace; letter-spacing:.02em;
+  }
+  .ctl label b{color:var(--ink); font-weight:600}
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; width:100%; height:3px;
+    background:var(--grid); border-radius:3px; outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+    background:var(--ink); cursor:pointer; border:2px solid #fbfdfd;
+    box-shadow:0 1px 4px rgba(0,0,0,.3);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:16px; height:16px; border-radius:50%; background:var(--ink);
+    cursor:pointer; border:2px solid #fbfdfd;
+  }
+  .snap{
+    appearance:none; border:1px solid var(--constraint); background:transparent;
+    color:var(--constraint); font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:12px; letter-spacing:.04em; padding:9px 12px; border-radius:8px;
+    cursor:pointer; transition:background .15s,color .15s; text-transform:uppercase;
+  }
+  .snap:hover{background:var(--constraint); color:#fff}
+  .foot{
+    grid-column:1/-1; font-size:12.5px; color:var(--muted); line-height:1.55;
+    border-top:1px solid var(--grid); padding-top:14px; max-width:84ch;
+  }
+  .foot b{color:var(--ink); font-weight:600}
+  @media(max-width:760px){
+    .wrap{grid-template-columns:1fr}
+    .panel{order:2}
+  }
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">The Jacobian · velocity mapping</div>
+    <h1>How joint spin becomes hand <em>motion</em>.</h1>
+    <p class="lede">A two-link arm is controlled by two angles, but it moves in an <i>x–y</i> world. The <b>Jacobian</b> is the matrix that converts a small joint-velocity <i>(&theta;&#775;<sub>1</sub>,&thinsp;&theta;&#775;<sub>2</sub>)</i> into an end-effector velocity <i>(x&#775;,&thinsp;y&#775;)</i>. Its two columns are the workspace velocities each joint produces alone — spinning them tells you every direction the hand can move, and when it <b>can't</b>.</p>
+  </header>
+
+  <div class="stage">
+    <svg id="viz" viewBox="0 0 640 520" aria-label="A two-link planar arm; the yellow disc shows the workspace velocities each joint produces"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>Jacobian J(&theta;)</h2>
+      <div class="matrix">
+        <span class="br">[</span>
+        <div class="mgrid">
+          <span class="c0" id="j00">—</span><span class="c1" id="j01">—</span>
+          <span class="c0" id="j10">—</span><span class="c1" id="j11">—</span>
+        </div>
+        <span class="br">]</span>
+      </div>
+      <div class="readout" style="margin-top:8px">
+        <div class="row"><span class="k">end effector (x,&thinsp;y)</span><span class="v" id="r-xy">—</span></div>
+        <div class="row"><span class="k">det J</span><span class="v det" id="r-det">—</span></div>
+        <div class="row"><span class="k">manipulability &radic;det(JJ<sup>T</sup>)</span><span class="v" id="r-manip">—</span></div>
+        <div class="row"><span class="k">status</span><span class="v" id="r-status">—</span></div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Joint angles</h2>
+      <div class="ctl">
+        <label for="s-t1"><span>&theta;<sub>1</sub> — shoulder</span><b id="l-t1">45°</b></label>
+        <input type="range" id="s-t1" min="-180" max="180" step="1" value="45">
+      </div>
+      <div class="ctl">
+        <label for="s-t2"><span>&theta;<sub>2</sub> — elbow</span><b id="l-t2">60°</b></label>
+        <input type="range" id="s-t2" min="-180" max="180" step="1" value="60">
+      </div>
+      <button class="snap" id="snap">Drive to a singular pose</button>
+      <p style="font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:2px">…or drag the hand (red) directly and the arm follows via inverse kinematics.</p>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="item"><span class="swatch" style="border-top-color:var(--constraint)"></span><div><code>arm links</code> <span class="sub">— lengths L&#8321;, L&#8322;</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--objgrad)"></span><div><code>col 1 of J</code> <span class="sub">— hand velocity from &theta;&#775;&#8321;</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--congrad)"></span><div><code>col 2 of J</code> <span class="sub">— hand velocity from &theta;&#775;&#8322;</span></div></div>
+        <div class="item"><span class="swatch dot" style="background:#f6d34a"></span><div><span class="sub">manipulability ellipse — reachable hand velocities</span></div></div>
+        <div class="item"><span class="swatch dot" style="background:var(--hot)"></span><div><span class="sub">end effector (draggable)</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    Forward kinematics: <b>x = L&#8321;cos&theta;&#8321; + L&#8322;cos(&theta;&#8321;+&theta;&#8322;)</b>, <b>y = L&#8321;sin&theta;&#8321; + L&#8322;sin(&theta;&#8321;+&theta;&#8322;)</b>. Differentiate and the coefficients form <b>J</b>; each column is one joint's contribution to hand velocity, drawn as the orange and blue arrows. Their span is the yellow ellipse — a round ellipse means the hand moves equally well in all directions; a squashed one means it's fast one way, sluggish the other. When the arm stretches straight out (or folds fully back) the two columns line up, the ellipse collapses to a line, <b>det J &rarr; 0</b>, and the arm loses a degree of freedom — a <b>kinematic singularity</b>. There the hand cannot move radially at any joint speed, and inverse-kinematics controllers blow up. Detecting and steering around these is a core robotics problem; the same matrix underlies <span style="white-space:nowrap">resolved-rate control and the manipulability measures used to plan good arm poses.</span>
+  </p>
+</div>
+
+<script>
+(function(){
+  const svg = document.getElementById('viz');
+  const NS='http://www.w3.org/2000/svg';
+  const W=640, H=520;
+
+  // world: origin (shoulder) near lower-middle; +x right, +y up
+  const ox=W*0.42, oy=H*0.62, scale=95;   // px per unit length
+  const L1=1.5, L2=1.2;
+  const SX = x => ox + x*scale;
+  const SY = y => oy - y*scale;
+
+  let t1 = 45*Math.PI/180, t2 = 60*Math.PI/180;
+
+  function getCSS(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function mk(tag,a){ const e=document.createElementNS(NS,tag);
+    if(a) for(const k in a) e.setAttribute(k,a[k]); return e; }
+  function txt(id,s){ document.getElementById(id).textContent=s; }
+
+  // ---- kinematics --------------------------------------------------------
+  function fk(a1,a2){
+    const jx = L1*Math.cos(a1), jy = L1*Math.sin(a1);      // elbow
+    const ex = jx + L2*Math.cos(a1+a2), ey = jy + L2*Math.sin(a1+a2);
+    return {jx,jy,ex,ey};
+  }
+  function jacobian(a1,a2){
+    // dx/dt1, dx/dt2 ; dy/dt1, dy/dt2
+    const j00 = -L1*Math.sin(a1) - L2*Math.sin(a1+a2);
+    const j01 = -L2*Math.sin(a1+a2);
+    const j10 =  L1*Math.cos(a1) + L2*Math.cos(a1+a2);
+    const j11 =  L2*Math.cos(a1+a2);
+    return [[j00,j01],[j10,j11]];
+  }
+
+  // ---- static layers -----------------------------------------------------
+  const gGrid=mk('g'), gReach=mk('g'), gArm=mk('g'), gDyn=mk('g');
+  svg.append(gGrid, gReach, gArm, gDyn);
+
+  (function grid(){
+    for(let i=-3;i<=3;i++){
+      gGrid.append(mk('line',{x1:SX(i),y1:SY(-2),x2:SX(i),y2:SY(3),stroke:'#e7edf0','stroke-width':i===0?1.4:1}));
+      gGrid.append(mk('line',{x1:SX(-3),y1:SY(i),x2:SX(3),y2:SY(i),stroke:'#e7edf0','stroke-width':i===0?1.4:1}));
+    }
+  })();
+
+  // reachable annulus (outer radius L1+L2, inner |L1-L2|)
+  gReach.append(mk('circle',{cx:SX(0),cy:SY(0),r:(L1+L2)*scale,fill:'none',stroke:'#dbe4e8','stroke-width':1,'stroke-dasharray':'2 5'}));
+  gReach.append(mk('circle',{cx:SX(0),cy:SY(0),r:Math.abs(L1-L2)*scale,fill:'none',stroke:'#dbe4e8','stroke-width':1,'stroke-dasharray':'2 5'}));
+
+  // arm elements
+  const link1=mk('line',{stroke:getCSS('--constraint'),'stroke-width':7,'stroke-linecap':'round'});
+  const link2=mk('line',{stroke:getCSS('--constraint'),'stroke-width':7,'stroke-linecap':'round','opacity':.82});
+  const base=mk('circle',{cx:SX(0),cy:SY(0),r:7,fill:'#fff',stroke:getCSS('--ink'),'stroke-width':2.5});
+  const elbow=mk('circle',{r:5,fill:'#fff',stroke:getCSS('--constraint'),'stroke-width':2.5});
+  gArm.append(link1,link2,base,elbow);
+
+  // dynamic: ellipse + column arrows + hand
+  const ellipse=mk('ellipse',{fill:'#f6d34a','fill-opacity':.16,stroke:'#e6be2e','stroke-width':1.5});
+  const arrF=arrow(getCSS('--objgrad'));
+  const arrG=arrow(getCSS('--congrad'));
+  const hand=mk('circle',{r:7.5,fill:getCSS('--hot'),stroke:'#fff','stroke-width':2.5,class:'grabbable'});
+  gDyn.append(ellipse, arrF.g, arrG.g, hand);
+
+  function arrow(color){
+    const g=mk('g');
+    const line=mk('line',{stroke:color,'stroke-width':2.8,'stroke-linecap':'round'});
+    const head=mk('path',{fill:color});
+    g.append(line,head); return {g,line,head};
+  }
+  function setArrow(a,x0,y0,vx,vy){
+    // vx,vy already in world units (a velocity per unit joint-rate)
+    const x1=x0+vx, y1=y0+vy;
+    a.line.setAttribute('x1',SX(x0)); a.line.setAttribute('y1',SY(y0));
+    a.line.setAttribute('x2',SX(x1)); a.line.setAttribute('y2',SY(y1));
+    const ax=SX(x1), ay=SY(y1);
+    const ang=Math.atan2(SY(y1)-SY(y0), SX(x1)-SX(x0));
+    const s=9;
+    a.head.setAttribute('d',`M${ax} ${ay}L${ax-s*Math.cos(ang-0.42)} ${ay-s*Math.sin(ang-0.42)}L${ax-s*Math.cos(ang+0.42)} ${ay-s*Math.sin(ang+0.42)}Z`);
+    const vis=Math.hypot(vx,vy)>0.02;
+    a.line.style.opacity=vis?1:0; a.head.style.opacity=vis?1:0;
+  }
+
+  // ---- ellipse from J (columns as axes of the velocity image) ------------
+  function ellipseParams(J){
+    // singular values of J via eigen of J J^T (2x2 symmetric)
+    const a=J[0][0], b=J[0][1], c=J[1][0], d=J[1][1];
+    const m00=a*a+b*b, m01=a*c+b*d, m11=c*c+d*d;      // J J^T
+    const tr=m00+m11, det=m00*m11-m01*m01;
+    const disc=Math.sqrt(Math.max(0,tr*tr/4-det));
+    const l1=tr/2+disc, l2=tr/2-disc;                 // eigenvalues of JJ^T
+    const s1=Math.sqrt(Math.max(0,l1)), s2=Math.sqrt(Math.max(0,l2));
+    // eigenvector for l1
+    let ex,ey;
+    if(Math.abs(m01)>1e-9){ ex=l1-m11; ey=m01; }
+    else { ex=1; ey=0; }
+    const n=Math.hypot(ex,ey)||1; ex/=n; ey/=n;
+    const angle=Math.atan2(ey,ex);
+    return {s1,s2,angle};
+  }
+
+  // ---- render ------------------------------------------------------------
+  function render(){
+    const {jx,jy,ex,ey}=fk(t1,t2);
+    const J=jacobian(t1,t2);
+    const det=J[0][0]*J[1][1]-J[0][1]*J[1][0];
+
+    link1.setAttribute('x1',SX(0)); link1.setAttribute('y1',SY(0));
+    link1.setAttribute('x2',SX(jx)); link1.setAttribute('y2',SY(jy));
+    link2.setAttribute('x1',SX(jx)); link2.setAttribute('y1',SY(jy));
+    link2.setAttribute('x2',SX(ex)); link2.setAttribute('y2',SY(ey));
+    elbow.setAttribute('cx',SX(jx)); elbow.setAttribute('cy',SY(jy));
+    hand.setAttribute('cx',SX(ex)); hand.setAttribute('cy',SY(ey));
+
+    // column arrows (scaled a touch for visibility)
+    const k=0.55;
+    setArrow(arrF, ex,ey, J[0][0]*k, J[1][0]*k);
+    setArrow(arrG, ex,ey, J[0][1]*k, J[1][1]*k);
+
+    // manipulability ellipse
+    const {s1,s2,angle}=ellipseParams(J);
+    const es=0.55*scale;
+    ellipse.setAttribute('cx',SX(ex)); ellipse.setAttribute('cy',SY(ey));
+    ellipse.setAttribute('rx',Math.max(0.5,s1*es)); ellipse.setAttribute('ry',Math.max(0.5,s2*es));
+    // SVG y is flipped, so negate the angle
+    ellipse.setAttribute('transform',`rotate(${-angle*180/Math.PI} ${SX(ex)} ${SY(ey)})`);
+
+    // readouts
+    txt('j00',J[0][0].toFixed(2)); txt('j01',J[0][1].toFixed(2));
+    txt('j10',J[1][0].toFixed(2)); txt('j11',J[1][1].toFixed(2));
+    txt('r-xy',`(${ex.toFixed(2)}, ${ey.toFixed(2)})`);
+    txt('r-det',det.toFixed(3));
+    const manip=Math.abs(s1*s2);
+    txt('r-manip',manip.toFixed(3));
+    const sing=Math.abs(det)<0.12;
+    const st=document.getElementById('r-status');
+    if(sing){ st.textContent='SINGULAR — DOF lost'; st.className='v warn'; }
+    else if(Math.abs(det)<0.4){ st.textContent='near singular'; st.className='v'; st.style.color=getCSS('--objgrad'); }
+    else { st.textContent='well-conditioned'; st.className='v'; st.style.color=getCSS('--aligned'); }
+
+    txt('l-t1',Math.round(t1*180/Math.PI)+'°');
+    txt('l-t2',Math.round(t2*180/Math.PI)+'°');
+    document.getElementById('s-t1').value=Math.round(t1*180/Math.PI);
+    document.getElementById('s-t2').value=Math.round(t2*180/Math.PI);
+  }
+
+  // ---- inverse kinematics for dragging the hand --------------------------
+  function ik(x,y){
+    const r2=x*x+y*y;
+    const cosT2=(r2-L1*L1-L2*L2)/(2*L1*L2);
+    if(cosT2<-1||cosT2>1) return null;                 // unreachable
+    // keep current elbow sign for continuity
+    const sign=(t2<0)?-1:1;
+    const s2=sign*Math.sqrt(Math.max(0,1-cosT2*cosT2));
+    const nt2=Math.atan2(s2,cosT2);
+    const nt1=Math.atan2(y,x)-Math.atan2(L2*Math.sin(nt2), L1+L2*Math.cos(nt2));
+    return {t1:nt1,t2:nt2};
+  }
+
+  // ---- interaction -------------------------------------------------------
+  const sT1=document.getElementById('s-t1'), sT2=document.getElementById('s-t2');
+  sT1.addEventListener('input',e=>{ t1=+e.target.value*Math.PI/180; render(); });
+  sT2.addEventListener('input',e=>{ t2=+e.target.value*Math.PI/180; render(); });
+
+  let dragging=false;
+  function toWorld(evt){
+    const r=svg.getBoundingClientRect();
+    const px=(evt.clientX-r.left)*(W/r.width), py=(evt.clientY-r.top)*(H/r.height);
+    return {x:(px-ox)/scale, y:(oy-py)/scale};
+  }
+  hand.addEventListener('pointerdown',e=>{ dragging=true; hand.classList.add('drag');
+    svg.setPointerCapture(e.pointerId); e.stopPropagation(); });
+  svg.addEventListener('pointermove',e=>{
+    if(!dragging) return;
+    const w=toWorld(e); const sol=ik(w.x,w.y);
+    if(sol){ t1=sol.t1; t2=sol.t2; render(); }
+  });
+  svg.addEventListener('pointerup',()=>{ dragging=false; hand.classList.remove('drag'); });
+  svg.addEventListener('pointercancel',()=>{ dragging=false; hand.classList.remove('drag'); });
+
+  // snap to a singular (arm straight) pose
+  document.getElementById('snap').addEventListener('click',()=>{
+    animateTo(t1, 0.0);   // elbow straight -> singular
+  });
+  function animateTo(tt1, tt2){
+    const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+    const f1=t1, f2=t2;
+    if(reduce){ t1=tt1; t2=tt2; render(); return; }
+    const t0=performance.now(), dur=500;
+    (function step(now){
+      const k=Math.min(1,(now-t0)/dur), e=1-Math.pow(1-k,3);
+      t1=f1+(tt1-f1)*e; t2=f2+(tt2-f2)*e; render();
+      if(k<1) requestAnimationFrame(step);
+    })(performance.now());
+  }
+
+  window.addEventListener('keydown',e=>{
+    if(e.key==='ArrowLeft'){ t2-=0.02; render(); e.preventDefault(); }
+    if(e.key==='ArrowRight'){ t2+=0.02; render(); e.preventDefault(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

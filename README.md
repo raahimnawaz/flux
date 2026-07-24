@@ -1,91 +1,83 @@
-# Lagrangian Methods in Robotics
+# Math, Made Interactive — A Visual Lab
 
-Interactive visualizations of **Lagrange multipliers** — the math under trajectory optimization, model predictive control (MPC), and the KKT conditions. Two single-file, dependency-light web visualizations that make the core geometry tangible.
+A growing collection of single-file, interactive visualizations of the mathematics behind **robotics, control, and signal processing** — the ideas that are far easier to *see move* than to read. Drag, orbit, and tune each one; the math updates live. No build step, no dependencies beyond a single 3D library.
 
-> **The whole idea in one line:** at a constrained optimum, the constraint curve is *tangent* to a level set of the objective, so their gradients are parallel — **∇f = λ∇g**.
+**[▶ Live demo](https://raahimnawaz.github.io/lagrange-methods-robotics/)** — the landing page links every visualization.
+
+> This repo began as a focused study of Lagrange multipliers and grew into a general lab for visualizing the math I find interesting. Each concept gets a flat 2D view and, where it helps, a 3D one.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshot-2d-misaligned.png" alt="Generic point on the constraint: the objective gradient (orange) and constraint gradient (blue) point in different directions"></td>
-<td width="50%"><img src="docs/screenshot-2d-tangent.png" alt="Constrained optimum: the gradients are collinear and a level curve runs tangent to the constraint"></td>
+<td width="50%"><img src="docs/screenshot-2d-misaligned.png" alt="A generic point on the constraint: the objective gradient (orange) and constraint gradient (blue) point in different directions"></td>
+<td width="50%"><img src="docs/screenshot-2d-tangent.png" alt="At the constrained optimum: the gradients are collinear and a level curve runs tangent to the constraint"></td>
 </tr>
 <tr>
-<td align="center"><em>Generic point — ∇f (orange) and ∇g (blue) disagree, so you can still improve f by sliding along the constraint.</em></td>
-<td align="center"><em>Constrained optimum — the gradients line up (∇f = λ∇g) and a level curve runs tangent to the circle.</em></td>
+<td align="center"><em>Lagrange, 2D — a generic point (∇f and ∇g disagree)…</em></td>
+<td align="center"><em>…versus the constrained optimum (∇f = λ∇g, tangent to a contour).</em></td>
 </tr>
 </table>
 
-**[▶ Live demo](https://raahimnawaz.github.io/lagrange-methods-robotics/)** &nbsp;·&nbsp; or open `index.html` locally — drag the point around the constraint and watch the gradients rotate into alignment.
+---
+
+## What's inside
+
+| # | Concept | Views | The idea |
+|---|---------|-------|----------|
+| 01 | **Lagrange multipliers** | [2D](lagrange/2d.html) · [3D](lagrange/3d.html) | At a constrained optimum the constraint is tangent to a level set of the objective, so `∇f = λ∇g`. The geometry inside trajectory optimization, MPC, and KKT. |
+| 02 | **Fourier transform** | [2D](fourier/2d.html) · [3D](fourier/3d.html) | Every periodic signal is a sum of pure rotations. Epicycles build up a waveform; winding a signal around a circle makes its frequencies fall out as off-center mass. |
+| 03 | **The Jacobian** | [2D](jacobian/2d.html) · [3D](jacobian/3d.html) | The matrix mapping joint velocity to end-effector velocity. Its columns span every reachable hand motion — and collapse at a singularity. |
+| 04 | **Eigenvectors & eigenvalues** | [2D](eigen/2d.html) | The directions a matrix doesn't rotate: `Av = λv`. Stability, vibration modes, PCA, diagonalization. |
+| 05 | **Vector fields & phase portraits** | [2D](fields/2d.html) | `ẋ = Ax` assigns an arrow to every point; the eigenvalues of `A` classify the fixed point as a spiral, saddle, node, or center. |
+
+### On the bench
+Optimization · Kalman filtering · Lie groups SE(3) · 3D eigen & flows.
 
 ---
 
-## The math
+## The visualizations in a bit more depth
 
-Maximize (or minimize) an objective `f(x, y)` subject to a constraint `g(x, y) = 0`.
-
-At an unconstrained optimum, `∇f = 0`. **On a constraint, that's the wrong condition** — you can't just go wherever `f` is biggest, you have to stay on the curve. The right condition is that you can't improve `f` by moving *along* the constraint. That happens exactly when the gradient of `f` has no component tangent to the constraint — i.e. `∇f` points straight along the constraint's normal, which is `∇g`. So at the constrained optimum:
-
-```
-∇f = λ ∇g          (stationarity)
-g(x, y) = 0        (feasibility)
-```
-
-The scalar **λ** (the *Lagrange multiplier*) is the ratio of the gradient magnitudes. It also has a physical meaning: **λ is the shadow price** — the rate at which the optimal value of `f` changes as you relax the constraint. Geometrically, the optimum is where a level curve of `f` is *tangent* to the constraint, which is what both visualizations show.
-
-The objective used throughout is a tilted quadratic dome,
-`f(x, y) = −(0.45·x² + 0.8·y²) + 0.6·x·y + 1.4·x + 0.5·y`,
-constrained to the circle `x² + y² = r²`.
-
-## Why this is robotics math
-
-`∇f = λ∇g` is the equality-constraint case of the **Karush–Kuhn–Tucker (KKT) conditions**, which add inequality constraints (`h(x) ≤ 0`) and complementary slackness:
+### 01 — Lagrange multipliers
+Maximize `f(x, y)` subject to `g(x, y) = 0`. The right optimality condition isn't `∇f = 0`; it's that you can't improve `f` by moving *along* the constraint, which happens exactly when `∇f` is parallel to `∇g`:
 
 ```
-∇f = λ ∇g + μ ∇h,     μ ≥ 0,     μ · h(x) = 0
+∇f = λ ∇g        (stationarity)
+g(x, y) = 0      (feasibility)
 ```
 
-These are the optimality conditions that essentially every constrained robotics solver is built on:
+The scalar **λ** is the *shadow price* — how fast the optimal value moves as you relax the constraint. `∇f = λ∇g` is the equality-constraint case of the **KKT conditions** every constrained robotics solver is built on (trajectory optimization, MPC, constrained IK, contact dynamics). The **2D** view drags a point around the constraint and shows the gradients rotating into alignment; the **3D** view drapes the constraint over the objective surface as a ribbon whose high point is the constrained optimum.
 
-- **Trajectory optimization** — minimize a cost (energy, time, jerk) subject to dynamics and path constraints; the solver is finding a KKT point.
-- **Model predictive control (MPC)** — the same constrained optimization, solved repeatedly online over a receding horizon.
-- **Constrained inverse kinematics** — reach a target subject to joint limits and obstacle avoidance.
-- **Contact dynamics** — constraint forces (normal forces, joint reaction forces) *are* Lagrange multipliers in the equations of motion.
+### 02 — Fourier transform
+`X(f) = ∫ g(t) e^(−2πift) dt`. The **2D** view draws a Fourier series as a chain of rotating vectors (epicycles): each term is one spinning vector, and the tip traces the partial sum for square, sawtooth, and triangle waves — including the persistent **Gibbs** overshoot. The **3D** view *winds* a two-tone signal around a cylinder at a tunable frequency; when the winding frequency matches a tone, the coil's center of mass lurches off-axis and the live spectrum spikes at 3 Hz and 7 Hz.
 
-So the tangency picture isn't just a calculus exercise — it's the geometric content of the optimality condition these systems solve.
+### 03 — The Jacobian
+Forward kinematics differentiated gives **J**; each column is one joint's contribution to end-effector velocity. The **2D** view is a two-link planar arm with a manipulability *ellipse* — drive it to full extension and `det J → 0`, the ellipse collapses to a line, and the arm loses a DOF (a **kinematic singularity**). The **3D** view is a spatial 3-DOF arm whose velocity *ellipsoid* is computed live from the SVD of J, with Yoshikawa's manipulability measure `w = √det(JJᵀ)`.
 
-## What's in here
+### 04 — Eigenvectors & eigenvalues
+Tune a live 2×2 matrix and drag a probe around the unit circle; its image `Av` lights up when `v` lands on an eigen-direction (`Av = λv`), and disappears into pure rotation when the eigenvalues go complex. Eigenvalues govern stability, natural frequencies, PCA axes, and diagonalization.
 
-| File | View | What it shows |
-|------|------|---------------|
-| `index.html` | landing | Links both visualizations (the GitHub Pages entry point). |
-| `2d-contour.html` | 2D | Drag a point around the constraint over the objective's contour rings. `∇f` and `∇g` arrows rotate into alignment at the optimum; live readout of position, `f`, `λ`, and an alignment meter. Snap-to-optimum. |
-| `3d-surface.html` | 3D | The objective as a surface, the constraint draped across it as a ribbon. The constrained optimum is the ribbon's high point. Toggle a level curve through the point to see it go tangent to the ribbon at the crest. Orbit + zoom, snap-to-max/min, radius slider. |
+### 05 — Vector fields & phase portraits
+`ẋ = Ax` draws a flow arrow at every point; click to release particles and watch them integrate (RK4). The fixed point at the origin is classified from the trace and determinant — stable/unstable node, saddle, spiral, or center — with the eigen-directions drawn as invariant lines.
 
-<p align="center">
-<img src="docs/screenshot-3d.png" width="70%" alt="The objective as a 3D surface with the constraint draped across it as a ribbon; the constrained maximum is the crest, marked by the green sphere">
-<br>
-<em>3D view — the objective is a surface, the constraint a ribbon draped across it. The constrained maximum (green) is simply the ribbon's highest point.</em>
-</p>
-
-The 3D view uses [Three.js](https://threejs.org/) (one CDN `<script>` tag, no build step). Everything else is vanilla HTML/CSS/JS.
+---
 
 ## Run it
 
-No build, no install. Either:
+No build, no install:
 
 ```bash
-# just open the file
 open index.html            # macOS
 xdg-open index.html        # Linux
 start index.html           # Windows
 ```
 
-or serve locally (avoids any CDN/file-protocol quirks):
+or serve locally (avoids CDN/file-protocol quirks for the 3D pages):
 
 ```bash
 python3 -m http.server 8000
 # then visit http://localhost:8000
 ```
+
+Everything is vanilla HTML/CSS/JS. The 3D views (`*/3d.html`) use [Three.js](https://threejs.org/) via a single CDN `<script>` tag; there is no other dependency and no build step.
 
 ### Deploy the live demo (GitHub Pages)
 
@@ -94,14 +86,27 @@ Settings → Pages → Build and deployment → Source: Deploy from a branch
 Branch: main   Folder: / (root)
 ```
 
-Your demo will be live at `https://raahimnawaz.github.io/lagrange-methods-robotics/`. Update the demo link at the top of this README.
+The demo goes live at `https://raahimnawaz.github.io/lagrange-methods-robotics/`.
+
+## Layout
+
+```
+index.html            landing / hub
+lagrange/2d.html      · lagrange/3d.html
+fourier/2d.html       · fourier/3d.html
+jacobian/2d.html      · jacobian/3d.html
+eigen/2d.html
+fields/2d.html
+docs/                 screenshots
+```
 
 ## Roadmap
 
-- [ ] Record the README GIF (the tangency snap).
-- [ ] **Part 2 — toward trajectory optimization.** Add a toy point-mass / single-waypoint problem with one equality constraint, solved via the same stationarity condition, to walk the repo from textbook multipliers → "this is what's inside a trajectory optimizer." This is the extension that turns the KKT connection from *asserted* into *demonstrated*.
-
-> Scope note: this repo is deliberately focused on **constrained optimization → trajectory optimization**, not all of Lagrangian methods. Lagrangian *mechanics* (equations of motion, double pendulum, cart-pole) is a separate topic and intentionally out of scope here.
+- [ ] **Optimization** — gradient descent, momentum, and Newton steps across a loss landscape.
+- [ ] **Kalman filtering** — predict/update on a noisy track, with the covariance ellipse shrinking as measurements arrive.
+- [ ] **Lie groups SE(3)** — rigid-body motion as a group: twists, the exponential map, and interpolation on the manifold.
+- [ ] **3D eigen & flows** — eigenvectors of a 3×3 map and phase portraits in three dimensions.
+- [ ] **Lagrange, part 2** — a toy single-waypoint trajectory-optimization problem solved via the same stationarity condition, turning the KKT connection from *asserted* into *demonstrated*.
 
 ## License
 

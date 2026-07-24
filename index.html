@@ -277,16 +277,30 @@
       </div>
     </section>
 
+    <!-- ===================== LIE GROUPS / SE(3) ===================== -->
+    <section class="section">
+      <div class="sec-head"><span class="sec-num">09</span><h2>Lie groups · SE(3)</h2></div>
+      <p class="sec-sub">
+        A rigid-body pose is a rotation and a translation bundled into one element of the group
+        <span class="eq">SE(3)</span>. Chasles' theorem says every such motion is a single screw — a
+        rotation about an axis and a slide along it — and the exponential map
+        <span class="eq">exp(sξ)</span> unwinds a twist into exactly that.
+      </p>
+      <div class="cards">
+        <a class="card" href="lie/se3.html">
+          <div class="tag">3D <span class="dim">· twists &amp; the exp map</span></div>
+          <h3>Every rigid motion is a screw</h3>
+          <p>Set a target pose from its six numbers and watch them collapse into a single twist. The exponential map traces the motion as a helix around the screw axis — axis, angle, and pitch read off live — with a naïve straight-line lerp alongside, drifting off the manifold and rejoining only at the ends.</p>
+          <span class="go">Open</span>
+        </a>
+      </div>
+    </section>
+
     <!-- ===================== ROADMAP ===================== -->
     <section class="section">
-      <div class="sec-head"><span class="sec-num">09</span><h2>Still unfolding</h2></div>
+      <div class="sec-head"><span class="sec-num">10</span><h2>Still unfolding</h2></div>
       <p class="sec-sub">A few more ideas I'd like to give the same treatment.</p>
       <div class="roadmap">
-        <div class="rm">
-          <div class="tag">Planned</div>
-          <h3>Lie groups · SE(3)</h3>
-          <p>Rigid-body motion as a group: twists, the exponential map, and interpolation on the manifold.</p>
-        </div>
         <div class="rm">
           <div class="tag">Extending</div>
           <h3>3D eigen</h3>

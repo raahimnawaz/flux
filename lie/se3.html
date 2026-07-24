@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lie groups — SE(3), the Screw Behind Every Rigid Motion</title>
+<link rel="stylesheet" href="../flux.css">
+<style>
+  :root{
+    --ink:#e9eef3; --muted:#8295a8; --panel:#121d2c; --line:#243345;
+    --accent:#1ab7b7; --title-accent:#e8a33d; --hot:#fb3b6b;
+    --xax:#fb5a76; --yax:#34d399; --zax:#5aa0ff;
+    --screw:#e8a33d; --path:#1ab7b7; --naive:#7d8ea0;
+  }
+  .eyebrow{color:var(--accent)}
+  #gl{height:540px; cursor:grab}
+  #gl.drag{cursor:grabbing}
+  .stage{min-height:440px}
+  .v.screw{color:var(--screw)} .v.warn{color:var(--hot)}
+  .legend{gap:8px; font-size:12.5px}
+  .sw{width:14px; height:0; border-top-width:3px; border-top-style:solid; flex:none; border-radius:2px}
+  .sw.dash{border-top-style:dashed}
+  .sw.dot{height:11px; width:11px; border-top:0; border-radius:50%}
+  .legend code{color:#cdd9e4}
+  .subhead{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:10px;
+    letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin:12px 0 2px}
+  .subhead:first-of-type{margin-top:2px}
+  @media(max-width:780px){#gl{height:460px}}
+</style>
+</head>
+<body class="flux-dark">
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Lie groups · SE(3) · the exponential map</div>
+    <h1>Every rigid motion is a <em>screw</em>.</h1>
+    <p class="lede">A pose is six numbers — a rotation <b>R</b> and a translation <b>t</b>, together an element of the group <b>SE(3)</b>. Chasles' theorem says <i>any</i> such motion, however tangled, is really one thing: a rotation about some fixed axis paired with a slide along it — a screw. Set a target pose, and watch its six numbers collapse into a single twist <b>ξ</b>; the exponential map <b>exp(sξ)</b> then unwinds that twist into the motion, tracing a clean helix along the screw axis.</p>
+  </header>
+
+  <div class="stage">
+    <canvas id="gl"></canvas>
+    <div class="hint">drag to orbit · scroll to zoom · drag the motion slider to travel the screw</div>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>The screw · Chasles</h2>
+      <div class="readout">
+        <div class="row"><span class="k">motion</span><span class="v" id="r-type">—</span></div>
+        <div class="row"><span class="k">axis â</span><span class="v screw" id="r-axis">—</span></div>
+        <div class="row"><span class="k">angle θ = ‖ω‖</span><span class="v" id="r-theta">—</span></div>
+        <div class="row"><span class="k">pitch (slide/turn)</span><span class="v" id="r-pitch">—</span></div>
+        <div class="row"><span class="k">total slide</span><span class="v" id="r-slide">—</span></div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Motion · travel the screw</h2>
+      <div class="ctl">
+        <label for="s-s"><span>s — along the screw</span><b id="l-s">0.55</b></label>
+        <input type="range" id="s-s" min="0" max="1" step="0.005" value="0.55">
+      </div>
+      <div class="btns">
+        <button class="btn" id="play">▶ Play</button>
+        <button class="btn alt" id="reset">↺ s = 0</button>
+      </div>
+      <label class="toggle" style="margin-top:12px">
+        <input type="checkbox" id="t-naive"> compare naïve lerp (straight-line t)
+      </label>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Target pose — SE(3) is 6-dimensional</h2>
+      <div class="subhead">rotation R</div>
+      <div class="ctl"><label for="s-ang"><span>angle</span><b id="l-ang">120°</b></label><input type="range" id="s-ang" min="0" max="170" step="1" value="120"></div>
+      <div class="ctl"><label for="s-az"><span>axis azimuth</span><b id="l-az">25°</b></label><input type="range" id="s-az" min="-180" max="180" step="1" value="25"></div>
+      <div class="ctl"><label for="s-el"><span>axis elevation</span><b id="l-el">62°</b></label><input type="range" id="s-el" min="-90" max="90" step="1" value="62"></div>
+      <div class="subhead">translation t</div>
+      <div class="ctl"><label for="s-tx"><span>t<sub>x</sub></span><b id="l-tx">0.40</b></label><input type="range" id="s-tx" min="-2" max="2" step="0.05" value="0.4"></div>
+      <div class="ctl"><label for="s-ty"><span>t<sub>y</sub></span><b id="l-ty">1.20</b></label><input type="range" id="s-ty" min="-2" max="2" step="0.05" value="1.2"></div>
+      <div class="ctl"><label for="s-tz"><span>t<sub>z</sub></span><b id="l-tz">0.30</b></label><input type="range" id="s-tz" min="-2" max="2" step="0.05" value="0.3"></div>
+      <div class="presets">
+        <button class="pbtn" data-p="screw">Screw</button>
+        <button class="pbtn" data-p="rot">Pure rot</button>
+        <button class="pbtn" data-p="trans">Pure trans</button>
+        <button class="pbtn" data-p="big">Tall screw</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="item"><span class="sw" style="border-top-color:var(--xax)"></span><span class="sw" style="border-top-color:var(--yax)"></span><span class="sw" style="border-top-color:var(--zax)"></span><div><code>x y z</code> <span class="sub">— the moving frame</span></div></div>
+        <div class="item"><span class="sw" style="border-top-color:var(--screw)"></span><div><code>screw axis</code> <span class="sub">— rotate about, slide along</span></div></div>
+        <div class="item"><span class="sw" style="border-top-color:var(--path)"></span><div><code>exp(sξ)</code> <span class="sub">— the geodesic helix</span></div></div>
+        <div class="item"><span class="sw" style="border-top-color:var(--naive)"></span><div><code>naïve lerp</code> <span class="sub">— straight-line t (off the manifold)</span></div></div>
+        <div class="item"><span class="sw dot" style="background:#6b7a8c;opacity:.5"></span><div><span class="sub">start &amp; target frames (ghosted)</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    A rigid motion lives in <b>SE(3) = SO(3) ⋉ ℝ³</b>, a curved six-dimensional manifold. Its tangent space at the identity — the Lie algebra <b>𝔰𝔢(3)</b> — is the space of <b>twists ξ = (v, ω)</b>: an angular part ω and a linear part v. The <b>exponential map</b> carries a twist to a motion, <b>R = exp([ω]<sub>×</sub>)</b> by Rodrigues' formula and <b>t = V(ω)·v</b>, where the left-Jacobian <b>V</b> couples rotation into translation — that coupling is exactly why a constant twist sweeps out a <em>helix</em>, not a straight line. Run it in reverse with the <b>log map</b> and any target pose reveals its unique screw: axis, angle, and pitch (Chasles). The straight-line comparison is what you get from lerping position and rotation <em>separately</em>; it leaves the geodesic and only rejoins it at the endpoints. This is the machinery behind pose-graph SLAM and IMU pre-integration, screw-based motion planning, and geodesic interpolation of trajectories — whenever a robot has to average, interpolate, or optimize over poses, it does it here, on the manifold, not in the six loose numbers.
+  </p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../flux.js"></script>
+<script>
+(function(){
+  const canvas=document.getElementById('gl');
+  if(!window.THREE){ canvas.insertAdjacentHTML('afterend',
+    '<p style="padding:20px;color:#fb3b6b;font-family:monospace">Could not load 3D library.</p>'); return; }
+
+  // ---------- tiny 3x3 / vector algebra (no deps) ------------------------
+  const I3=[[1,0,0],[0,1,0],[0,0,1]];
+  const hat=w=>[[0,-w[2],w[1]],[w[2],0,-w[0]],[-w[1],w[0],0]];
+  const mm=(A,B)=>{const C=[[0,0,0],[0,0,0],[0,0,0]];
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++){let s=0;for(let k=0;k<3;k++)s+=A[i][k]*B[k][j];C[i][j]=s;}return C;};
+  const mv=(A,x)=>[A[0][0]*x[0]+A[0][1]*x[1]+A[0][2]*x[2],
+                   A[1][0]*x[0]+A[1][1]*x[1]+A[1][2]*x[2],
+                   A[2][0]*x[0]+A[2][1]*x[1]+A[2][2]*x[2]];
+  const add3=(A,B)=>A.map((r,i)=>r.map((v,j)=>v+B[i][j]));
+  const scale3=(A,s)=>A.map(r=>r.map(v=>v*s));
+  const scalev=(v,s)=>[v[0]*s,v[1]*s,v[2]*s];
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const norm=a=>Math.hypot(a[0],a[1],a[2]);
+
+  // Rodrigues: rotation vector w (axis*angle) -> rotation matrix
+  function expSO3(w){
+    const th=norm(w);
+    if(th<1e-8) return I3.map(r=>r.slice());
+    const k=scalev(w,1/th), K=hat(k), K2=mm(K,K);
+    return add3(I3, add3(scale3(K,Math.sin(th)), scale3(K2,1-Math.cos(th))));
+  }
+  // left Jacobian V(w): t = V(w) v is the translation of exp of twist (v,w)
+  function leftJ(w){
+    const th=norm(w), O=hat(w);
+    if(th<1e-6) return add3(I3, scale3(O,0.5));
+    const O2=mm(O,O);
+    const c1=(1-Math.cos(th))/(th*th), c2=(th-Math.sin(th))/(th*th*th);
+    return add3(I3, add3(scale3(O,c1), scale3(O2,c2)));
+  }
+  // V(w)^-1 : recover twist's linear part v = V^-1 t
+  function invLeftJ(w){
+    const th=norm(w), O=hat(w);
+    if(th<1e-6) return add3(I3, scale3(O,-0.5));
+    const O2=mm(O,O);
+    const c=(1/(th*th))*(1-(th/2)*(Math.cos(th/2)/Math.sin(th/2)));
+    return add3(I3, add3(scale3(O,-0.5), scale3(O2,c)));
+  }
+
+  // ---------- renderer / scene -------------------------------------------
+  const renderer=new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(42,1,0.1,100);
+  scene.add(new THREE.AmbientLight(0xffffff,.62));
+  scene.add(new THREE.HemisphereLight(0x9fd6ff,0x1a1208,.5));
+  const key=new THREE.DirectionalLight(0xffffff,.85); key.position.set(4,8,5); scene.add(key);
+
+  (function floor(){
+    const g=new THREE.Group();
+    const m=new THREE.LineBasicMaterial({color:0x203348,transparent:true,opacity:.5});
+    for(let k=-3;k<=3;k++){
+      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(
+        [new THREE.Vector3(k,0,-3),new THREE.Vector3(k,0,3)]),m));
+      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(
+        [new THREE.Vector3(-3,0,k),new THREE.Vector3(3,0,k)]),m));
+    }
+    scene.add(g);
+  })();
+
+  // ---------- coordinate frames (triads) ---------------------------------
+  const AX={x:0xfb5a76,y:0x34d399,z:0x5aa0ff};
+  function axisArrow(dir,color,len,rad,op){
+    const g=new THREE.Group();
+    const mat=new THREE.MeshStandardMaterial({color,roughness:.45,metalness:.05,transparent:op<1,opacity:op});
+    const sh=len*0.8, hd=len*0.2;
+    const shaft=new THREE.Mesh(new THREE.CylinderGeometry(rad,rad,sh,14),mat); shaft.position.y=sh/2;
+    const head=new THREE.Mesh(new THREE.ConeGeometry(rad*2.2,hd,16),mat); head.position.y=sh+hd/2;
+    g.add(shaft,head);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.clone().normalize());
+    return g;
+  }
+  function makeFrame(len,op,originColor){
+    const g=new THREE.Group();
+    g.add(axisArrow(new THREE.Vector3(1,0,0),AX.x,len,0.026,op));
+    g.add(axisArrow(new THREE.Vector3(0,1,0),AX.y,len,0.026,op));
+    g.add(axisArrow(new THREE.Vector3(0,0,1),AX.z,len,0.026,op));
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(len*0.1,18,12),
+      new THREE.MeshStandardMaterial({color:originColor,transparent:op<1,opacity:Math.min(1,op+0.2),roughness:.4})));
+    scene.add(g); return g;
+  }
+  const _m4=new THREE.Matrix4();
+  function setPose(group,R,t){
+    _m4.set(R[0][0],R[0][1],R[0][2],0, R[1][0],R[1][1],R[1][2],0, R[2][0],R[2][1],R[2][2],0, 0,0,0,1);
+    group.quaternion.setFromRotationMatrix(_m4);
+    group.position.set(t[0],t[1],t[2]);
+  }
+  const FL=0.6;
+  const startFrame =makeFrame(FL,0.32,0x6b7a8c);   // identity, ghost
+  const targetFrame=makeFrame(FL,0.4 ,0x9fb0bb);    // target pose, ghost
+  const movingFrame=makeFrame(FL,1.0 ,0xe9eef3);    // travels the screw
+  const naiveFrame =makeFrame(FL,0.5 ,0x7d8ea0);    // straight-line comparison
+  setPose(startFrame,I3,[0,0,0]);
+
+  // ---------- paths + screw axis (tubes, so 1px GPU line limits don't bite) --
+  const helix=new THREE.Mesh(new THREE.BufferGeometry(),
+    new THREE.MeshStandardMaterial({color:0x1ab7b7,emissive:0x0b3b3b,emissiveIntensity:.5,roughness:.45}));
+  scene.add(helix);
+  const naive=new THREE.Mesh(new THREE.BufferGeometry(),
+    new THREE.MeshStandardMaterial({color:0x8797a8,roughness:.6,transparent:true,opacity:.6}));
+  scene.add(naive);
+  const screwAxis=new THREE.Mesh(new THREE.BufferGeometry(),
+    new THREE.MeshStandardMaterial({color:0xe8a33d,emissive:0x3a2a08,emissiveIntensity:.4,roughness:.5,transparent:true,opacity:.9}));
+  scene.add(screwAxis);
+  function pathLen(pts){ let L=0; for(let i=1;i<pts.length;i++) L+=pts[i].distanceTo(pts[i-1]); return L; }
+  function setTube(mesh,pts,rad){
+    mesh.geometry.dispose();
+    if(pathLen(pts)<1e-3){ mesh.visible=false; return; }
+    mesh.visible=true;
+    mesh.geometry=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),Math.max(2,pts.length),rad,12,false);
+  }
+
+  // ---------- state -------------------------------------------------------
+  let wRot=[0,0,0], vTwist=[0,0,0], tTarget=[0,0,0], Rtarget=I3, th=0;
+  let sVal=0.55, showNaive=false;
+  const N=90;
+
+  function readSliders(){
+    const ang=(+g('s-ang').value)*Math.PI/180;
+    const az =(+g('s-az').value)*Math.PI/180;
+    const el =(+g('s-el').value)*Math.PI/180;
+    const dir=[Math.cos(el)*Math.sin(az), Math.sin(el), Math.cos(el)*Math.cos(az)];
+    wRot=scalev(dir,ang);
+    tTarget=[+g('s-tx').value, +g('s-ty').value, +g('s-tz').value];
+  }
+  const g=id=>document.getElementById(id);
+
+  function recompute(){
+    readSliders();
+    th=norm(wRot);
+    Rtarget=expSO3(wRot);
+    vTwist=mv(invLeftJ(wRot), tTarget);
+    setPose(targetFrame,Rtarget,tTarget);
+
+    // helix (geodesic) + naive straight line
+    const hp=[], np=[];
+    for(let i=0;i<=N;i++){
+      const s=i/N, ws=scalev(wRot,s);
+      const ts=mv(leftJ(ws), scalev(vTwist,s));
+      hp.push(new THREE.Vector3(ts[0],ts[1],ts[2]));
+      np.push(new THREE.Vector3(s*tTarget[0], s*tTarget[1], s*tTarget[2]));
+    }
+    setTube(helix,hp,0.018);
+    setTube(naive,np,0.012); naive.visible=showNaive && naive.visible;
+
+    // screw axis line (through p0 = (ω × v)/θ², along ω̂)
+    let type, axisStr, pitch, slide;
+    if(th<1e-3){                                   // pure translation
+      screwAxis.visible=false;
+      type=(norm(tTarget)<1e-6)?'identity':'pure translation';
+      axisStr='—'; pitch='∞'; slide=norm(tTarget).toFixed(2);
+    } else {
+      const ah=scalev(wRot,1/th);
+      const p0=scalev(cross(wRot,vTwist),1/(th*th));
+      const L=3.0;
+      const a=new THREE.Vector3(p0[0]-ah[0]*L,p0[1]-ah[1]*L,p0[2]-ah[2]*L);
+      const b=new THREE.Vector3(p0[0]+ah[0]*L,p0[1]+ah[1]*L,p0[2]+ah[2]*L);
+      screwAxis.geometry.dispose();
+      screwAxis.geometry=new THREE.TubeGeometry(new THREE.LineCurve3(a,b),1,0.011,10,false);
+      screwAxis.visible=true;
+      const d=dot(vTwist,ah);                       // total slide along axis
+      type=(Math.abs(d)<1e-3)?'pure rotation':'screw';
+      axisStr=`(${ah[0].toFixed(2)}, ${ah[1].toFixed(2)}, ${ah[2].toFixed(2)})`;
+      pitch=(d/th).toFixed(2)+' /rad'; slide=d.toFixed(2);
+    }
+
+    txt('r-type',type); txt('r-axis',axisStr);
+    txt('r-theta',(th*180/Math.PI).toFixed(0)+'°');
+    txt('r-pitch',pitch); txt('r-slide',slide);
+    const te=g('r-type'); te.className = (type==='screw')?'v screw':'v';
+
+    updateMoving();
+  }
+
+  function poseAt(s){
+    const ws=scalev(wRot,s);
+    return {R:expSO3(ws), t:mv(leftJ(ws), scalev(vTwist,s))};
+  }
+  function updateMoving(){
+    const p=poseAt(sVal);
+    setPose(movingFrame,p.R,p.t);
+    if(showNaive){
+      setPose(naiveFrame,p.R,[sVal*tTarget[0],sVal*tTarget[1],sVal*tTarget[2]]);
+    }
+  }
+
+  // ---------- UI ----------------------------------------------------------
+  ['s-ang','s-az','s-el','s-tx','s-ty','s-tz'].forEach(id=>{
+    g(id).addEventListener('input',()=>{ syncLabels(); recompute(); });
+  });
+  function syncLabels(){
+    txt('l-ang',Math.round(+g('s-ang').value)+'°');
+    txt('l-az', Math.round(+g('s-az').value)+'°');
+    txt('l-el', Math.round(+g('s-el').value)+'°');
+    txt('l-tx',(+g('s-tx').value).toFixed(2));
+    txt('l-ty',(+g('s-ty').value).toFixed(2));
+    txt('l-tz',(+g('s-tz').value).toFixed(2));
+  }
+  const sS=g('s-s');
+  sS.addEventListener('input',e=>{ sVal=+e.target.value; txt('l-s',sVal.toFixed(2)); stopPlay(); updateMoving(); });
+
+  g('t-naive').addEventListener('change',e=>{
+    showNaive=e.target.checked;
+    naiveFrame.visible=showNaive; naive.visible=showNaive;
+    recompute();
+  });
+  naiveFrame.visible=false; naive.visible=false;
+
+  const PRESETS={
+    screw:{ang:120,az:25,el:62,tx:0.4,ty:1.2,tz:0.3},
+    rot:  {ang:150,az:0, el:90,tx:0,  ty:0,  tz:0},
+    trans:{ang:0,  az:0, el:0, tx:1.4,ty:0.3,tz:0.9},
+    big:  {ang:160,az:10,el:78,tx:0.2,ty:1.8,tz:0.1},
+  };
+  document.querySelectorAll('.pbtn').forEach(b=>b.addEventListener('click',()=>{
+    const p=PRESETS[b.dataset.p];
+    g('s-ang').value=p.ang; g('s-az').value=p.az; g('s-el').value=p.el;
+    g('s-tx').value=p.tx; g('s-ty').value=p.ty; g('s-tz').value=p.tz;
+    syncLabels(); recompute();
+  }));
+
+  // ---------- play --------------------------------------------------------
+  let raf=null;
+  function stopPlay(){ if(raf){ cancelAnimationFrame(raf); raf=null; g('play').classList.remove('active'); g('play').textContent='▶ Play'; } }
+  function play(){
+    stopPlay(); g('play').classList.add('active'); g('play').textContent='❚❚ Pause';
+    const dur=2600, t0=performance.now(), from=sVal>=0.999?0:sVal;
+    (function step(now){
+      const k=Math.min(1,(now-t0)/dur);
+      sVal=from+(1-from)*k; sS.value=sVal; txt('l-s',sVal.toFixed(2)); updateMoving();
+      if(k<1){ raf=requestAnimationFrame(step); } else stopPlay();
+    })(t0);
+  }
+  g('play').addEventListener('click',()=>{ if(raf) stopPlay(); else play(); });
+  g('reset').addEventListener('click',()=>{ stopPlay(); sVal=0; sS.value=0; txt('l-s','0.00'); updateMoving(); });
+
+  // ---------- orbit controls ---------------------------------------------
+  const cam={radius:6.9, theta:0.72, phi:1.02, target:new THREE.Vector3(0,0.7,0)};
+  function applyCam(){
+    camera.position.set(
+      cam.target.x+cam.radius*Math.sin(cam.phi)*Math.sin(cam.theta),
+      cam.target.y+cam.radius*Math.cos(cam.phi),
+      cam.target.z+cam.radius*Math.sin(cam.phi)*Math.cos(cam.theta));
+    camera.lookAt(cam.target);
+  }
+  const ptrs=new Map(); let lastX=0,lastY=0,pinchD=0;
+  canvas.addEventListener('pointerdown',e=>{ canvas.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptrs.size===1){ lastX=e.clientX; lastY=e.clientY; canvas.classList.add('drag'); }
+    if(ptrs.size===2){ const v=[...ptrs.values()]; pinchD=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y); }
+  });
+  canvas.addEventListener('pointermove',e=>{
+    if(!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptrs.size===1){
+      const dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
+      cam.theta-=dx*0.006; cam.phi=Math.max(0.16,Math.min(1.5,cam.phi-dy*0.006)); applyCam();
+    } else if(ptrs.size===2){
+      const v=[...ptrs.values()]; const d=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y);
+      if(pinchD){ cam.radius=Math.max(4,Math.min(15,cam.radius*pinchD/d)); applyCam(); }
+      pinchD=d;
+    }
+  });
+  function endPtr(e){ ptrs.delete(e.pointerId); if(ptrs.size<2) pinchD=0;
+    if(ptrs.size===0) canvas.classList.remove('drag'); }
+  canvas.addEventListener('pointerup',endPtr);
+  canvas.addEventListener('pointercancel',endPtr);
+  canvas.addEventListener('wheel',e=>{ e.preventDefault();
+    cam.radius=Math.max(4,Math.min(15,cam.radius*(1+e.deltaY*0.0009))); applyCam(); },{passive:false});
+
+  // ---------- resize + loop ----------------------------------------------
+  function resize(){ const r=canvas.getBoundingClientRect();
+    renderer.setSize(r.width,r.height,false);
+    camera.aspect=r.width/r.height; camera.updateProjectionMatrix(); }
+  new ResizeObserver(resize).observe(canvas);
+
+  syncLabels(); recompute(); applyCam(); resize();
+  (function loop(){ renderer.render(scene,camera); requestAnimationFrame(loop); })();
+})();
+</script>
+</body>
+</html>

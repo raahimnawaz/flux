@@ -34,8 +34,9 @@ No build step, no framework. Just open a page and play.
 | **The foundations** | [derivative & integral](calculus/derivative-integral.html) · [Taylor](calculus/taylor.html) | Slope and area are one idea backwards; and any curve can be rebuilt from a single point, one derivative at a time. |
 | **Eigenvectors** | [2D](eigen/2d.html) | The rare directions a matrix leaves untouched, only stretched — every other one gets turned. |
 | **Kalman filter** | [2D](kalman/2d.html) | Fuse a guess with a noisy measurement and track the truth better than either alone; the uncertainty ellipse breathes with each step. |
+| **Lie groups · SE(3)** | [3D](lie/se3.html) | Any rigid motion is one screw — a rotation about an axis and a slide along it; the exponential map winds a twist into that helix. |
 
-*On the bench:* Lie groups / SE(3), 3D eigen, convolution.
+*On the bench:* 3D eigen, convolution.
 
 ---
 
@@ -56,6 +57,8 @@ No build step, no framework. Just open a page and play.
 **Eigenvectors** — tune a live 2×2 matrix and drag a probe around the unit circle; its image lights up on the eigen-directions (`Av = λv`) and dissolves into pure rotation when the eigenvalues go complex.
 
 **Kalman filter** — a 2-D constant-velocity filter tracks a hidden path from noisy measurements: **predict** grows the covariance ellipse, **update** shrinks it toward each measurement, and the estimate stays far cleaner than the raw sensor.
+
+**Lie groups · SE(3)** — a rigid-body pose is an element of the group **SE(3) = SO(3) ⋉ ℝ³**; its tangent space, the Lie algebra **𝔰𝔢(3)**, is the space of twists `ξ = (v, ω)`. The **3D** page sets a target pose from its six numbers and reads off the equivalent screw (Chasles): rotation `R = exp([ω]×)` by Rodrigues, translation `t = V(ω)·v` through the left-Jacobian that couples rotation *into* translation — which is exactly why the exponential map `exp(sξ)` sweeps out a *helix* around the screw axis, not a straight line. A naïve lerp of position and rotation separately runs alongside for contrast, leaving the geodesic and rejoining only at the endpoints. The math under pose-graph SLAM, IMU pre-integration, and screw-based motion planning.
 
 ---
 
@@ -88,12 +91,13 @@ lagrange/2d · 3d
 calculus/derivative-integral · taylor
 eigen/2d
 kalman/2d
+lie/se3
 docs/                 stills
 ```
 
 ## Still unfolding
 
-More concepts I'd like to give the same treatment: **Lie groups / SE(3)** (rigid motion on a manifold), **3D eigen** (invariant planes of a 3×3 map), and **convolution** (one signal sliding across another — the operation behind filters and CNNs).
+More concepts I'd like to give the same treatment: **3D eigen** (invariant planes of a 3×3 map) and **convolution** (one signal sliding across another — the operation behind filters and CNNs).
 
 ## License
 

@@ -35,6 +35,7 @@ No build step, no framework. Just open a page and play.
 | **Eigenvectors** | [2D](eigen/2d.html) · [3D](eigen/3d.html) | The rare directions a matrix leaves untouched, only stretched — every other one gets turned. In 3D some axis always survives, and a complex pair spares a whole spinning plane. |
 | **Kalman filter** | [2D](kalman/2d.html) | Fuse a guess with a noisy measurement and track the truth better than either alone; the uncertainty ellipse breathes with each step. |
 | **Lie groups · SE(3)** | [3D](lie/se3.html) | Any rigid motion is one screw — a rotation about an axis and a slide along it; the exponential map winds a twist into that helix. |
+| **Learning from data** | [Monte Carlo](learning/montecarlo.html) · [gradient descent](learning/regression.html) · [k-means](learning/kmeans.html) · [neural net](learning/neural-net.html) | Darts estimate π inside a 1/√n funnel; a line slides onto data as its parameters roll down a loss bowl; centres find groups nobody labelled; a small network bends its boundary around spirals by backpropagation. |
 
 *On the bench:* convolution.
 
@@ -59,6 +60,8 @@ No build step, no framework. Just open a page and play.
 **Kalman filter** — a 2-D constant-velocity filter tracks a hidden path from noisy measurements: **predict** grows the covariance ellipse, **update** shrinks it toward each measurement, and the estimate stays far cleaner than the raw sensor.
 
 **Lie groups · SE(3)** — a rigid-body pose is an element of the group **SE(3) = SO(3) ⋉ ℝ³**; its tangent space, the Lie algebra **𝔰𝔢(3)**, is the space of twists `ξ = (v, ω)`. The **3D** page sets a target pose from its six numbers and reads off the equivalent screw (Chasles): rotation `R = exp([ω]×)` by Rodrigues, translation `t = V(ω)·v` through the left-Jacobian that couples rotation *into* translation — which is exactly why the exponential map `exp(sξ)` sweeps out a *helix* around the screw axis, not a straight line. A naïve lerp of position and rotation separately runs alongside for contrast, leaving the geodesic and rejoining only at the endpoints. The math under pose-graph SLAM, IMU pre-integration, and screw-based motion planning.
+
+**Learning from data** — four of the basic moves of machine learning. **Monte Carlo** throws darts at a unit square; four times the share inside the quarter circle estimates π, and a dozen independent runs squeeze into the `±1.96σ/√n` band together, the rate every sampling method lives by. **Gradient descent** fits `ŷ = wx + b` while the same steps trace a path over exact contours of the mean squared error; the learning rate is set as a share of the stability limit `η_max = 2/λ_max(H)`, so past 1.0 it diverges on cue, and centering x shrinks the condition number until the zig-zag disappears (batch, mini-batch and stochastic gradients included). **k-means** alternates assign and update over a shaded Voronoi diagram, with random or k-means++ starts and the inertia read out so bad local minima show. **The neural net** is a from-scratch tanh MLP with hand-written backpropagation and a choice of plain gradient descent, momentum or Adam, trained live on circles, XOR, moons and spirals; zero hidden layers is logistic regression, and it fails on all four.
 
 ---
 

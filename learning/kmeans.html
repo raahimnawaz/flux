@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>k-means — Finding Groups Nobody Labelled</title>
+<link rel="stylesheet" href="../flux.css">
+<style>
+  .stage{align-self:start}
+  :root{ --ink:#0f1b2d; --muted:#5b6b7a; --accent:#7c3aed; --hot:#e11d48; --grid:#d6dee3; }
+  .v.phase{color:var(--accent)}
+  select{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12px; padding:6px 8px; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--ink); width:100%}
+</style>
+</head>
+<body class="flux-light">
+<div class="wrap">
+  <header>
+    <div class="eyebrow">k-means · unsupervised learning</div>
+    <h1>Groups nobody <em>labelled</em>.</h1>
+    <p class="lede">No answers given, just points. <b>k-means</b> drops k centres at random and then repeats two moves until nothing changes. <b>Assign:</b> every point joins its nearest centre. <b>Update:</b> every centre moves to the average of its points. Each move can only lower the total squared distance, so it always settles. Where it settles depends on where it started.</p>
+  </header>
+
+  <div class="stage">
+    <canvas id="viz" aria-label="Points coloured by cluster, with each cluster's region shaded and its centre marked"></canvas>
+    <div class="hint">click to add points</div>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>State</h2>
+      <div class="readout">
+        <div class="row"><span class="k">iteration</span><span class="v" id="r-it">0</span></div>
+        <div class="row"><span class="k">next move</span><span class="v phase" id="r-phase">assign</span></div>
+        <div class="row"><span class="k">inertia Σ‖x − μ‖²</span><span class="v" id="r-in">—</span></div>
+        <div class="row"><span class="k">points that switched</span><span class="v" id="r-sw">—</span></div>
+        <div class="row"><span class="k">best inertia seen (this data)</span><span class="v" id="r-best">—</span></div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Controls</h2>
+      <div class="ctl">
+        <label for="s-k"><span>k (clusters to look for)</span><b id="l-k">4</b></label>
+        <input type="range" id="s-k" min="2" max="8" step="1" value="4">
+      </div>
+      <div class="ctl">
+        <label for="init"><span>starting centres</span></label>
+        <select id="init">
+          <option value="random">random points</option>
+          <option value="pp">k-means++ (spread out)</option>
+        </select>
+      </div>
+      <div class="btns">
+        <button class="btn" id="step">Step</button>
+        <button class="btn" id="play">Run</button>
+      </div>
+      <div class="btns">
+        <button class="btn alt" id="reinit">New start</button>
+        <button class="btn alt" id="newdata">New data</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="item"><span class="swatch dot" style="background:#0f1b2d"></span><div><code>centre μ</code> <span class="sub">— with the trail of its moves</span></div></div>
+        <div class="item"><span class="swatch dot" style="background:#9aa7b2"></span><div><code>shaded region</code> <span class="sub">— every spot closer to that centre</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    The quantity being minimized is the <b>inertia</b>, the sum of squared distances from each point to its centre. <b>Assign</b> lowers it for fixed centres, and <b>update</b> lowers it for fixed groups, because the mean is the point closest in squared distance to a set. With only finitely many ways to split the points, it must stop. It stops at a <i>local</i> minimum, though. Press <b>New start</b> a few times with random centres and watch two centres share one blob while another blob goes unclaimed; the inertia readout tells you which run was better. <b>k-means++</b> picks each new centre with probability proportional to its squared distance from the ones already chosen, which spreads them out and makes those bad starts rare. The shaded regions are a <b>Voronoi diagram</b>, and their straight edges show the method's assumption: round, similar-sized clusters. Nothing here tells you the right k. Watch how the inertia keeps falling as you raise k, and look for the bend where it stops paying.
+  </p>
+</div>
+
+<script src="../flux.js"></script>
+<script>
+(function(){
+  const cv=document.getElementById('viz'), ctx=cv.getContext('2d');
+  const W=620, H=460, dpr=Math.max(1,window.devicePixelRatio||1);
+  cv.width=W*dpr; cv.height=H*dpr; cv.style.aspectRatio=W+'/'+H; ctx.scale(dpr,dpr);
+  // fixed categorical order, never cycled; k tops out at 8
+  const PAL=['#1d4ed8','#c2410c','#0b6e6e','#7c3aed','#b45309','#be185d','#15803d','#475569'];
+  const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+
+  let pts=[], lab=[], mu=[], trails=[], k=4, it=0, phase='assign', playing=false, init='random', best=Infinity;
+  function newData(){
+    pts=[]; best=Infinity;
+    const blobs=3+Math.floor(Math.random()*3);
+    for(let c=0;c<blobs;c++){
+      const cx=80+Math.random()*(W-160), cy=70+Math.random()*(H-140), s=22+Math.random()*30, n=35+Math.floor(Math.random()*40);
+      for(let i=0;i<n;i++) pts.push([clamp(cx+randn()*s,6,W-6), clamp(cy+randn()*s,6,H-6)]);
+    }
+    reinit();
+  }
+  const d2=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2;
+  function reinit(){
+    mu=[];
+    if(init==='random'){
+      const used=new Set(); while(mu.length<Math.min(k,pts.length)){ const i=Math.floor(Math.random()*pts.length); if(!used.has(i)){ used.add(i); mu.push(pts[i].slice()); } }
+    } else {
+      mu.push(pts[Math.floor(Math.random()*pts.length)].slice());
+      while(mu.length<Math.min(k,pts.length)){
+        const D=pts.map(p=>Math.min(...mu.map(m=>d2(p,m)))), tot=D.reduce((s,v)=>s+v,0);
+        let r=Math.random()*tot, i=0; while(i<D.length-1 && (r-=D[i])>0) i++;
+        mu.push(pts[i].slice());
+      }
+    }
+    trails=mu.map(m=>[m.slice()]); lab=pts.map(()=>-1); it=0; phase='assign';
+    draw(); readout(null);
+  }
+  function inertia(){ return pts.reduce((s,p,i)=>s+(lab[i]>=0?d2(p,mu[lab[i]]):Math.min(...mu.map(m=>d2(p,m)))),0); }
+  function step(){
+    let switched=null;
+    if(phase==='assign'){
+      switched=0;
+      pts.forEach((p,i)=>{ let bj=0,bd=Infinity; mu.forEach((m,j)=>{ const d=d2(p,m); if(d<bd){bd=d;bj=j;} }); if(lab[i]!==bj){ switched++; lab[i]=bj; } });
+      phase='update';
+      if(switched===0 && it>0){ playing=false; document.getElementById('play').textContent='Run'; phase='converged'; }
+    } else if(phase==='update'){
+      mu=mu.map((m,j)=>{ const mine=pts.filter((_,i)=>lab[i]===j); if(!mine.length) return m;
+        return [mine.reduce((s,p)=>s+p[0],0)/mine.length, mine.reduce((s,p)=>s+p[1],0)/mine.length]; });
+      mu.forEach((m,j)=>trails[j].push(m.slice()));
+      it++; phase='assign';
+    }
+    if(phase==='converged') best=Math.min(best,inertia());
+    draw(); readout(switched);
+  }
+
+  // Voronoi shading on a coarse grid, drawn underneath
+  const CELL=6;
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    for(let y=0;y<H;y+=CELL) for(let x=0;x<W;x+=CELL){
+      let bj=0,bd=Infinity; const c=[x+CELL/2,y+CELL/2]; mu.forEach((m,j)=>{ const d=d2(c,m); if(d<bd){bd=d;bj=j;} });
+      const [r,g,b]=rgb(PAL[bj]); ctx.fillStyle=`rgba(${r},${g},${b},0.08)`; ctx.fillRect(x,y,CELL,CELL);
+    }
+    pts.forEach((p,i)=>{ ctx.beginPath(); ctx.arc(p[0],p[1],3.4,0,2*Math.PI);
+      ctx.fillStyle=lab[i]>=0?PAL[lab[i]]:'#9aa7b2'; ctx.globalAlpha=.85; ctx.fill(); ctx.globalAlpha=1; });
+    trails.forEach((tr,j)=>{ if(tr.length>1){ ctx.beginPath(); tr.forEach((m,i)=>i?ctx.lineTo(m[0],m[1]):ctx.moveTo(m[0],m[1]));
+      ctx.strokeStyle=PAL[j]; ctx.lineWidth=1.6; ctx.setLineDash([4,3]); ctx.stroke(); ctx.setLineDash([]); } });
+    mu.forEach((m,j)=>{ ctx.beginPath(); ctx.arc(m[0],m[1],9,0,2*Math.PI); ctx.fillStyle='#fff'; ctx.fill();
+      ctx.lineWidth=3; ctx.strokeStyle=PAL[j]; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(m[0]-5,m[1]); ctx.lineTo(m[0]+5,m[1]); ctx.moveTo(m[0],m[1]-5); ctx.lineTo(m[0],m[1]+5); ctx.strokeStyle='#0f1b2d'; ctx.lineWidth=1.5; ctx.stroke(); });
+  }
+  function readout(sw){
+    txt('r-it',it); txt('r-phase',phase==='converged'?'converged ✓':phase);
+    txt('r-in',Math.round(inertia()).toLocaleString());
+    txt('r-sw',sw===null?'—':sw);
+    txt('r-best',isFinite(best)?Math.round(best).toLocaleString():'—');
+  }
+
+  let acc=0,last=performance.now();
+  function loop(now){ if(playing){ acc+=now-last; if(acc>450){ acc=0; step(); } } last=now; requestAnimationFrame(loop); }
+
+  cv.addEventListener('pointerdown',e=>{ const r=cv.getBoundingClientRect(); const p=[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];
+    for(let i=0;i<6;i++) pts.push([clamp(p[0]+randn()*10,4,W-4),clamp(p[1]+randn()*10,4,H-4)]);
+    lab.push(...Array(6).fill(-1)); best=Infinity; if(phase==='converged') phase='assign'; draw(); readout(null); });
+  document.getElementById('s-k').addEventListener('input',e=>{ k=+e.target.value; txt('l-k',k); best=Infinity; reinit(); });
+  document.getElementById('init').addEventListener('change',e=>{ init=e.target.value; reinit(); });
+  document.getElementById('step').addEventListener('click',()=>{ if(phase==='converged') return; step(); });
+  document.getElementById('play').addEventListener('click',e=>{ if(phase==='converged') reinit(); playing=!playing; e.target.textContent=playing?'Pause':'Run'; });
+  document.getElementById('reinit').addEventListener('click',reinit);
+  document.getElementById('newdata').addEventListener('click',newData);
+  newData(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monte Carlo — Estimating π with Random Darts</title>
+<link rel="stylesheet" href="../flux.css">
+<style>
+  .stage{align-self:start}
+  :root{
+    --ink:#0f1b2d; --muted:#5b6b7a; --accent:#0b6e6e; --hot:#e11d48;
+    --inside:#0b6e6e; --outside:#c2410c; --est:#1d4ed8; --band:#7c3aed; --grid:#d6dee3;
+  }
+  .v.est{color:var(--est)}
+</style>
+</head>
+<body class="flux-light">
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Monte Carlo · sampling</div>
+    <h1>Throw darts, <em>get π</em>.</h1>
+    <p class="lede">Throw darts uniformly at a unit square. The share that lands inside the quarter circle is its area, <b>π/4</b>, so four times that share estimates π. No geometry, no series: just counting. The catch is how slowly it sharpens. The error shrinks like <b>1/√n</b>, so each extra digit costs a hundred times more darts.</p>
+  </header>
+
+  <div class="stage">
+    <canvas id="viz" aria-label="Darts in a unit square on the left; on the right, estimates of pi against the number of darts, converging inside a narrowing band"></canvas>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>Estimate</h2>
+      <div class="readout">
+        <div class="row"><span class="k">darts n</span><span class="v" id="r-n">0</span></div>
+        <div class="row"><span class="k">inside</span><span class="v" id="r-in">0</span></div>
+        <div class="row"><span class="k">π̂ = 4 · inside / n</span><span class="v est" id="r-pi">—</span></div>
+        <div class="row"><span class="k">error |π̂ − π|</span><span class="v" id="r-err">—</span></div>
+        <div class="row"><span class="k">95% band ±1.96σ/√n</span><span class="v" id="r-band">—</span></div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Controls</h2>
+      <div class="ctl">
+        <label for="s-rate"><span>darts per frame</span><b id="l-rate">20</b></label>
+        <input type="range" id="s-rate" min="1" max="400" step="1" value="20">
+      </div>
+      <div class="ctl">
+        <label for="s-runs"><span>parallel runs (ghosts)</span><b id="l-runs">8</b></label>
+        <input type="range" id="s-runs" min="1" max="24" step="1" value="8">
+      </div>
+      <div class="btns">
+        <button class="btn" id="play">Pause</button>
+        <button class="btn alt" id="restart">Restart</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="item"><span class="swatch dot" style="background:var(--inside)"></span><div><code>inside</code> <span class="sub">— x² + y² ≤ 1</span></div></div>
+        <div class="item"><span class="swatch dot" style="background:var(--outside)"></span><div><code>outside</code> <span class="sub">— a miss</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--est)"></span><div><code>π̂ vs n</code> <span class="sub">— the main run; ghosts are independent repeats</span></div></div>
+        <div class="item"><span class="swatch dashed" style="border-top-color:var(--band)"></span><div><code>95% band</code> <span class="sub">— π ± 1.96σ/√n</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    Each dart is a coin flip that comes up "inside" with probability <b>p = π/4</b>. The estimate <b>π̂ = 4·k/n</b> is unbiased, and its standard deviation is <b>σ/√n</b> with <b>σ = 4√(p(1−p)) ≈ 1.64</b>. That √n is the whole story of Monte Carlo. Watch the ghost runs: they scatter early and squeeze into the funnel together, and about one in twenty sits outside the band at any moment, as a 95% band should. The same rate holds in any number of dimensions, which is why Monte Carlo is how you integrate where grids are hopeless: pricing options, rendering light paths, estimating a poker hand's equity over every possible runout, sampling from a Bayesian posterior.
+  </p>
+</div>
+
+<script src="../flux.js"></script>
+<script>
+(function(){
+  const cv=document.getElementById('viz'), ctx=cv.getContext('2d');
+  const W=640, H=340, dpr=Math.max(1,window.devicePixelRatio||1);
+  cv.width=W*dpr; cv.height=H*dpr; cv.style.aspectRatio=W+'/'+H; ctx.scale(dpr,dpr);
+  const C={inside:getCSS('--inside'),outside:getCSS('--outside'),est:getCSS('--est'),band:getCSS('--band'),grid:getCSS('--grid'),ink:getCSS('--ink'),muted:getCSS('--muted')};
+  const SIG=4*Math.sqrt(Math.PI/4*(1-Math.PI/4));
+
+  // left: the square; right: the convergence plot (log n on x)
+  const SQ={x:14,y:20,s:290};
+  const PL={x:376,y:20,w:242,h:280};
+  const NMAX=1e6, YLO=2.6, YHI=3.7;
+  const px=n=>PL.x+PL.w*Math.log10(Math.max(1,n))/Math.log10(NMAX);
+  const py=v=>PL.y+PL.h*(1-(clamp(v,YLO,YHI)-YLO)/(YHI-YLO));
+
+  // the square's darts accumulate in an offscreen layer so they need not be redrawn
+  const layer=document.createElement('canvas'); layer.width=SQ.s*dpr; layer.height=SQ.s*dpr;
+  const lc=layer.getContext('2d'); lc.scale(dpr,dpr);
+
+  let runs, playing=true, rate=20, nRuns=8;
+  function newRun(){ return {n:0,k:0,trace:[]}; }
+  function reset(){
+    runs=Array.from({length:nRuns},newRun);
+    lc.clearRect(0,0,SQ.s,SQ.s);
+    draw(); readout();
+  }
+  // log-spaced checkpoints keep each trace small however long it runs
+  function record(r){
+    const last=r.trace[r.trace.length-1];
+    if(!last || r.n>=last[0]*1.03 || r.n<50) r.trace.push([r.n,4*r.k/r.n]);
+  }
+  function throwDarts(count){
+    for(let i=0;i<runs.length;i++){
+      const r=runs[i];
+      for(let j=0;j<count && r.n<NMAX;j++){
+        const x=Math.random(), y=Math.random(), hit=x*x+y*y<=1;
+        r.n++; if(hit) r.k++;
+        if(i===0 && r.n<=60000){
+          lc.fillStyle=hit?C.inside:C.outside; lc.globalAlpha=r.n<2000?0.85:0.45;
+          lc.fillRect(x*SQ.s-1, (1-y)*SQ.s-1, r.n<2000?2.6:1.6, r.n<2000?2.6:1.6);
+        }
+        record(r);
+      }
+    }
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    ctx.font='11px "SF Mono",ui-monospace,Menlo,monospace';
+    // square
+    ctx.drawImage(layer,SQ.x,SQ.y,SQ.s,SQ.s);
+    ctx.strokeStyle=C.ink; ctx.lineWidth=1.2; ctx.strokeRect(SQ.x,SQ.y,SQ.s,SQ.s);
+    ctx.beginPath(); ctx.arc(SQ.x,SQ.y+SQ.s,SQ.s,-Math.PI/2,0); ctx.lineWidth=2; ctx.stroke();
+    ctx.fillStyle=C.muted; ctx.fillText('0',SQ.x-4,SQ.y+SQ.s+14); ctx.fillText('1',SQ.x+SQ.s-3,SQ.y+SQ.s+14); ctx.fillText('1',SQ.x-12,SQ.y+4);
+
+    // plot frame + grid
+    ctx.lineWidth=1; ctx.strokeStyle=C.grid;
+    for(let e=0;e<=6;e++){ const x=px(10**e); ctx.beginPath(); ctx.moveTo(x,PL.y); ctx.lineTo(x,PL.y+PL.h); ctx.stroke();
+      ctx.fillStyle=C.muted; ctx.fillText(e===0?'1':'10'+'⁰¹²³⁴⁵⁶'[e],x-6,PL.y+PL.h+14); }
+    for(let v=2.8;v<=3.6;v+=0.2){ const y=py(v); ctx.beginPath(); ctx.moveTo(PL.x,y); ctx.lineTo(PL.x+PL.w,y); ctx.stroke(); ctx.fillText(v.toFixed(1),PL.x-26,y+4); }
+    ctx.fillText('darts n (log)',PL.x+PL.w-82,PL.y+PL.h+28);
+    // the 1/sqrt(n) funnel
+    ctx.setLineDash([5,4]); ctx.strokeStyle=C.band; ctx.lineWidth=1.4;
+    for(const s of [1,-1]){ ctx.beginPath();
+      for(let i=0;i<=120;i++){ const n=10**(6*i/120), y=py(Math.PI+s*1.96*SIG/Math.sqrt(n)); i?ctx.lineTo(px(n),y):ctx.moveTo(px(n),y); }
+      ctx.stroke(); }
+    ctx.setLineDash([]);
+    ctx.strokeStyle=C.ink; ctx.globalAlpha=.55; ctx.beginPath(); ctx.moveTo(PL.x,py(Math.PI)); ctx.lineTo(PL.x+PL.w,py(Math.PI)); ctx.stroke(); ctx.globalAlpha=1;
+    ctx.fillStyle=C.ink; ctx.fillText('π',PL.x+PL.w+4,py(Math.PI)+4);
+    // traces: ghosts first, the main run on top
+    for(let i=runs.length-1;i>=0;i--){
+      const t=runs[i].trace; if(t.length<2) continue;
+      ctx.strokeStyle=i?C.muted:C.est; ctx.globalAlpha=i?.35:1; ctx.lineWidth=i?1:2;
+      ctx.beginPath(); t.forEach(([n,v],j)=> j?ctx.lineTo(px(n),py(v)):ctx.moveTo(px(n),py(v))); ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+  }
+  function readout(){
+    const r=runs[0];
+    txt('r-n',r.n.toLocaleString()); txt('r-in',r.k.toLocaleString());
+    if(r.n){ const e=4*r.k/r.n; txt('r-pi',e.toFixed(5)); txt('r-err',Math.abs(e-Math.PI).toFixed(5)); txt('r-band','±'+(1.96*SIG/Math.sqrt(r.n)).toFixed(5)); }
+    else { txt('r-pi','—'); txt('r-err','—'); txt('r-band','—'); }
+  }
+  function loop(){
+    if(playing && runs[0].n<NMAX){ throwDarts(Math.ceil(rate*Math.max(1,runs[0].n/20000))); draw(); readout(); }
+    requestAnimationFrame(loop);
+  }
+
+  document.getElementById('s-rate').addEventListener('input',e=>{ rate=+e.target.value; txt('l-rate',rate); });
+  document.getElementById('s-runs').addEventListener('input',e=>{ nRuns=+e.target.value; txt('l-runs',nRuns); reset(); });
+  document.getElementById('play').addEventListener('click',e=>{ playing=!playing; e.target.textContent=playing?'Pause':'Play'; });
+  document.getElementById('restart').addEventListener('click',reset);
+  reset(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

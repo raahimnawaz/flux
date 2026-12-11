@@ -303,9 +303,45 @@
       </div>
     </section>
 
+    <!-- ===================== LEARNING ===================== -->
+    <section class="section">
+      <div class="sec-head"><span class="sec-num">10</span><h2>Learning from data</h2></div>
+      <p class="sec-sub">
+        The basic moves of machine learning, each small enough to watch: estimate by random sampling,
+        fit by walking downhill <span class="eq">θ ← θ − η∇L</span>, find groups no one labelled, and
+        bend a boundary with backpropagation.
+      </p>
+      <div class="cards">
+        <a class="card" href="learning/montecarlo.html">
+          <div class="tag">2D <span class="dim">· Monte Carlo</span></div>
+          <h3>Throw darts, get π</h3>
+          <p>The share of random darts inside a quarter circle estimates π. A dozen independent runs squeeze into a 1/√n funnel together, the rate every Monte Carlo method lives by.</p>
+          <span class="go">Open</span>
+        </a>
+        <a class="card" href="learning/regression.html">
+          <div class="tag">2D <span class="dim">· gradient descent</span></div>
+          <h3>Fitting a line by walking downhill</h3>
+          <p>The line settles onto the data while the same steps cross the loss bowl. Push the learning rate past its exact stability limit and it explodes; center the inputs and the zig-zag disappears.</p>
+          <span class="go">Open</span>
+        </a>
+        <a class="card" href="learning/kmeans.html">
+          <div class="tag">2D <span class="dim">· k-means</span></div>
+          <h3>Groups nobody labelled</h3>
+          <p>Step through assign and update until the centres stop moving. Restart it and watch a bad start trap two centres in one blob, then let k-means++ spread them out.</p>
+          <span class="go">Open</span>
+        </a>
+        <a class="card" href="learning/neural-net.html">
+          <div class="tag">2D <span class="dim">· backpropagation</span></div>
+          <h3>A boundary, bent into place</h3>
+          <p>A small network trains live on circles, XOR, moons and spirals. Change its width and depth, or race plain gradient descent against Adam, and watch the shaded boundary wrap the data.</p>
+          <span class="go">Open</span>
+        </a>
+      </div>
+    </section>
+
     <!-- ===================== ROADMAP ===================== -->
     <section class="section">
-      <div class="sec-head"><span class="sec-num">10</span><h2>Still unfolding</h2></div>
+      <div class="sec-head"><span class="sec-num">11</span><h2>Still unfolding</h2></div>
       <p class="sec-sub">A few more ideas I'd like to give the same treatment.</p>
       <div class="roadmap">
         <div class="rm">

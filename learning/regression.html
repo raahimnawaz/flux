@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gradient Descent — Fitting a Line by Walking Downhill</title>
+<link rel="stylesheet" href="../flux.css">
+<style>
+  .stage{align-self:start}
+  :root{
+    --ink:#0f1b2d; --muted:#5b6b7a; --accent:#c2410c; --hot:#e11d48;
+    --data:#0f1b2d; --fit:#c2410c; --resid:#c2410c; --path:#1d4ed8; --contour:#0b6e6e; --best:#15803d; --grid:#d6dee3;
+  }
+  .v.loss{color:var(--path)} .v.warn{color:var(--hot)}
+  select{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12px; padding:6px 8px; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--ink); width:100%}
+</style>
+</head>
+<body class="flux-light">
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Gradient descent · learning</div>
+    <h1>Learning is <em>walking downhill</em>.</h1>
+    <p class="lede">Fit a line <b>ŷ = w·x + b</b> to data. Every choice of the two numbers (w, b) has a cost, the mean squared error, so the choices form a landscape: a bowl. <b>Gradient descent</b> stands somewhere in it, feels which way is steepest, and steps the other way. On the left the line settles onto the data; on the right you watch the same steps cross the bowl. Every neural network learns by this one move.</p>
+  </header>
+
+  <div class="stage">
+    <svg id="viz" viewBox="0 0 640 340" aria-label="Left: data points and the current fitted line with residuals. Right: contours of the loss over w and b, with the gradient descent path"></svg>
+    <div class="hint">drag in the right panel to pick a starting (w, b)</div>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>State</h2>
+      <div class="readout">
+        <div class="row"><span class="k">step</span><span class="v" id="r-t">0</span></div>
+        <div class="row"><span class="k">loss (MSE)</span><span class="v loss" id="r-loss">—</span></div>
+        <div class="row"><span class="k">w, b</span><span class="v" id="r-wb">—</span></div>
+        <div class="row"><span class="k">best possible loss</span><span class="v" id="r-best">—</span></div>
+        <div class="row"><span class="k">η / η<sub>max</sub></span><span class="v" id="r-ratio">—</span></div>
+        <div class="row"><span class="k">condition number</span><span class="v" id="r-cond">—</span></div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <h2 style="margin-bottom:2px">Controls</h2>
+      <div class="ctl">
+        <label for="s-lr"><span>learning rate η, as a share of η<sub>max</sub></span><b id="l-lr">0.50</b></label>
+        <input type="range" id="s-lr" min="0.02" max="1.1" step="0.01" value="0.5">
+      </div>
+      <div class="ctl">
+        <label for="batch"><span>gradient from</span></label>
+        <select id="batch">
+          <option value="0">all points (batch)</option>
+          <option value="8">8 random points (mini-batch)</option>
+          <option value="1">1 random point (stochastic)</option>
+        </select>
+      </div>
+      <label class="toggle"><input type="checkbox" id="center"> center x first (feature scaling)</label>
+      <div class="btns">
+        <button class="btn" id="play">Pause</button>
+        <button class="btn alt" id="restart">Restart</button>
+        <button class="btn alt" id="newdata">New data</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <div class="item"><span class="swatch" style="border-top-color:var(--fit)"></span><div><code>fit</code> <span class="sub">— the current line; thin lines are its errors</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--contour)"></span><div><code>loss contours</code> <span class="sub">— equal-cost rings</span></div></div>
+        <div class="item"><span class="swatch" style="border-top-color:var(--path)"></span><div><code>descent path</code> <span class="sub">— one dot per step</span></div></div>
+        <div class="item"><span class="swatch dot" style="background:var(--best)"></span><div><code>minimum</code> <span class="sub">— least squares, solved exactly</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    Each step is <b>(w, b) ← (w, b) − η ∇L</b>, with <b>∂L/∂w = 2·mean(e·x)</b> and <b>∂L/∂b = 2·mean(e)</b>, where <b>e</b> is each point's error. The loss is a quadratic bowl with curvature <b>H</b>, and that sets a hard speed limit: past <b>η<sub>max</sub> = 2/λ<sub>max</sub>(H)</b> each step overshoots by more than it gains and the path explodes. Push the slider past 1.0 to see it. Below the limit, progress along the flattest direction goes like <b>η·λ<sub>min</sub></b>, so a long thin bowl (a large <b>condition number λ<sub>max</sub>/λ<sub>min</sub></b>) means zig-zagging across the valley while barely creeping along it. Here x runs from 0 to 6, which couples w and b. <b>Centering x</b> removes that coupling: the bowl turns round and the same η gets there in a few steps, which is why inputs get normalized before training. <b>Mini-batch</b> and <b>stochastic</b> gradients use a few points per step. They are cheaper and noisy, and they never quite settle; they jitter around the minimum, which is how large models are trained.
+  </p>
+</div>
+
+<script src="../flux.js"></script>
+<script>
+(function(){
+  const svg=document.getElementById('viz');
+  const col=v=>getCSS(v);
+  // data panel: x in [0,6], y in [-2,7]; loss panel: w in [-1,2.2], b in [-4,6]
+  const D={x:30,y:16,w:280,h:290, x0:0,x1:6, y0:-2,y1:7};
+  const P={x:345,y:16,w:280,h:290, w0:-1,w1:2.2, b0:-4,b1:6};
+  const dx=x=>D.x+D.w*(x-D.x0)/(D.x1-D.x0), dy=y=>D.y+D.h*(1-(y-D.y0)/(D.y1-D.y0));
+  const pw=w=>P.x+P.w*(w-P.w0)/(P.w1-P.w0), pb=b=>P.y+P.h*(1-(b-P.b0)/(P.b1-P.b0));
+  const inv=(sx,sy)=>[P.w0+(sx-P.x)/P.w*(P.w1-P.w0), P.b0+(1-(sy-P.y)/P.h)*(P.b1-P.b0)];
+
+  const gStatic=mk('g'), gCont=mk('g'), gData=mk('g'), gFit=mk('g'), gPath=mk('g');
+  svg.append(gStatic,gCont,gData,gFit,gPath);
+  for(const R of [D,P]) gStatic.append(mk('rect',{x:R.x,y:R.y,width:R.w,height:R.h,fill:'none',stroke:col('--grid')}));
+  const lab=(x,y,s,a)=>{ const t=mk('text',{x,y,'font-size':11,'font-family':'SF Mono, ui-monospace, Menlo, monospace',fill:col('--muted'),'text-anchor':a||'middle'}); t.textContent=s; gStatic.append(t); };
+  lab(D.x+D.w/2,D.y+D.h+16,'x'); lab(D.x-12,D.y+D.h/2,'y');
+  lab(P.x+P.w/2,P.y+P.h+16,'w (slope)'); lab(P.x-12,P.y+P.h/2,'b');
+  for(let x=0;x<=6;x+=2) lab(dx(x),D.y+D.h+30,x);
+  for(let w=-1;w<=2;w+=1) lab(pw(w),P.y+P.h+30,w);
+
+  let X=[], Y=[], m=0, w, b, path, t, playing=true, frac=0.5, batch=0, centered=false;
+  function newData(){
+    X=[]; Y=[];
+    const tw=0.55+Math.random()*0.5, tb=-0.5+Math.random()*2.5;
+    for(let i=0;i<40;i++){ const x=0.3+Math.random()*5.4; X.push(x); Y.push(tw*x+tb+randn()*0.7); }
+    m=X.reduce((s,v)=>s+v,0)/X.length;
+    drawData(); contours(); restart();
+  }
+  const loss=(w,b)=>X.reduce((s,x,i)=>s+(w*x+b-Y[i])**2,0)/X.length;
+  function hessian(c){ // of the MSE in the coordinates being stepped: (w, b) or (w, b' = b + w·m)
+    const mx=c?0:m, sxx=X.reduce((s,x)=>s+(x-(c?m:0))**2,0)/X.length;
+    return [[2*sxx,2*mx],[2*mx,2]];
+  }
+  function eig2(H){ const a=H[0][0],bb=H[0][1],c=H[1][1], tr=a+c, d=Math.sqrt((a-c)**2/4+bb*bb);
+    const l1=tr/2+d, l2=tr/2-d; const v1=Math.abs(bb)>1e-12?[l1-c,bb]:(a>=c?[1,0]:[0,1]); const n=Math.hypot(...v1);
+    return {l1,l2,v1:[v1[0]/n,v1[1]/n],v2:[-v1[1]/n,v1[0]/n]}; }
+  function optimum(){ const sxx=X.reduce((s,x)=>s+(x-m)**2,0), sxy=X.reduce((s,x,i)=>s+(x-m)*Y[i],0);
+    const w=sxy/sxx, b=Y.reduce((s,v)=>s+v,0)/Y.length-w*m; return [w,b]; }
+  const etaMax=()=>2/eig2(hessian(centered)).l1;
+
+  function drawData(){
+    gData.textContent='';
+    X.forEach((x,i)=>gData.append(mk('circle',{cx:dx(x),cy:dy(Y[i]),r:3.4,fill:col('--data'),'fill-opacity':.8})));
+  }
+  function contours(){
+    gCont.textContent='';
+    const [ow,ob]=optimum(), L0=loss(ow,ob), E=eig2(hessian(false));
+    for(let k=0;k<11;k++){
+      const c=0.08*Math.pow(1.9,k); // loss above the minimum
+      let d='';
+      for(let i=0;i<=96;i++){ const a=2*Math.PI*i/96, r1=Math.sqrt(2*c/E.l1)*Math.cos(a), r2=Math.sqrt(2*c/E.l2)*Math.sin(a);
+        const W=ow+r1*E.v1[0]+r2*E.v2[0], B=ob+r1*E.v1[1]+r2*E.v2[1];
+        d+=(i?'L':'M')+pw(W).toFixed(1)+' '+pb(B).toFixed(1); }
+      gCont.append(mk('path',{d,fill:'none',stroke:col('--contour'),'stroke-opacity':.55-k*.035,'stroke-width':1.1}));
+    }
+    gCont.append(mk('circle',{cx:pw(ow),cy:pb(ob),r:5,fill:col('--best'),stroke:'#fff','stroke-width':1.5}));
+    const clip=mk('clipPath',{id:'pclip'}); clip.append(mk('rect',{x:P.x,y:P.y,width:P.w,height:P.h}));
+    gCont.append(clip); gCont.setAttribute('clip-path','url(#pclip)'); gPath.setAttribute('clip-path','url(#pclip)');
+    txt('r-best',L0.toFixed(4));
+    const Ec=eig2(hessian(centered)); txt('r-cond',(Ec.l1/Ec.l2).toFixed(1));
+  }
+  let start=[-0.6,5];
+  function restart(){ w=start[0]; b=start[1]; path=[[w,b]]; t=0; draw(); readout(); }
+
+  function step(){
+    const eta=frac*etaMax();
+    let idx=X.map((_,i)=>i);
+    if(batch){ idx=[]; for(let k=0;k<batch;k++) idx.push(Math.floor(Math.random()*X.length)); }
+    let gw=0, gb=0;
+    for(const i of idx){ const e=w*X[i]+b-Y[i]; gw+=2*e*(X[i]-(centered?m:0)); gb+=2*e; }
+    gw/=idx.length; gb/=idx.length;
+    if(centered){ let bc=b+w*m; w-=eta*gw; bc-=eta*gb; b=bc-w*m; }
+    else { w-=eta*gw; b-=eta*gb; }
+    t++; path.push([w,b]); if(path.length>400) path.shift();
+  }
+
+  function draw(){
+    gFit.textContent=''; gPath.textContent='';
+    const fit=col('--fit');
+    X.forEach((x,i)=>gFit.append(mk('line',{x1:dx(x),y1:dy(Y[i]),x2:dx(x),y2:dy(clamp(w*x+b,-50,50)),stroke:col('--resid'),'stroke-opacity':.35,'stroke-width':1})));
+    gFit.append(mk('line',{x1:dx(0),y1:dy(clamp(b,-50,50)),x2:dx(6),y2:dy(clamp(w*6+b,-50,50)),stroke:fit,'stroke-width':2.4}));
+    const cp=mk('clipPath',{id:'dclip'}); cp.append(mk('rect',{x:D.x,y:D.y,width:D.w,height:D.h})); gFit.append(cp); gFit.setAttribute('clip-path','url(#dclip)');
+    let d=''; path.forEach(([W,B],i)=> d+=(i?'L':'M')+pw(clamp(W,-20,20)).toFixed(1)+' '+pb(clamp(B,-40,40)).toFixed(1));
+    gPath.append(mk('path',{d,fill:'none',stroke:col('--path'),'stroke-width':1.6,'stroke-linejoin':'round'}));
+    path.slice(-60).forEach(([W,B])=>gPath.append(mk('circle',{cx:pw(clamp(W,-20,20)),cy:pb(clamp(B,-40,40)),r:2,fill:col('--path')})));
+    gPath.append(mk('circle',{cx:pw(clamp(w,-20,20)),cy:pb(clamp(b,-40,40)),r:5.5,fill:col('--path'),stroke:'#fff','stroke-width':2}));
+  }
+  function readout(){
+    const L=loss(w,b), blown=!isFinite(L)||L>1e6;
+    txt('r-t',t);
+    const el=document.getElementById('r-loss'); el.textContent=blown?'diverged':L.toFixed(4); el.className='v '+(blown?'warn':'loss');
+    txt('r-wb',blown?'—':w.toFixed(3)+', '+b.toFixed(3));
+    const r=document.getElementById('r-ratio'); r.textContent=frac.toFixed(2)+'  (η = '+(frac*etaMax()).toFixed(4)+')'; r.className='v'+(frac>1?' warn':'');
+  }
+
+  let acc=0, last=performance.now();
+  function loop(now){
+    if(playing){ acc+=Math.min(now-last,500); let n=0;
+      while(acc>=40 && n<6){ const L=loss(w,b); if(isFinite(L)&&L<1e8) step(); acc-=40; n++; }
+      if(n){ draw(); readout(); } }
+    last=now; requestAnimationFrame(loop);
+  }
+
+  let dragging=false;
+  function pick(ev){ const r=svg.getBoundingClientRect(), sx=(ev.clientX-r.left)*640/r.width, sy=(ev.clientY-r.top)*340/r.height;
+    if(sx<P.x||sx>P.x+P.w||sy<P.y||sy>P.y+P.h) return false; start=inv(sx,sy); restart(); return true; }
+  svg.addEventListener('pointerdown',e=>{ if(pick(e)){ dragging=true; svg.setPointerCapture(e.pointerId); } });
+  svg.addEventListener('pointermove',e=>{ if(dragging) pick(e); });
+  svg.addEventListener('pointerup',()=>dragging=false);
+
+  document.getElementById('s-lr').addEventListener('input',e=>{ frac=+e.target.value; txt('l-lr',frac.toFixed(2)); readout(); });
+  document.getElementById('batch').addEventListener('change',e=>{ batch=+e.target.value; restart(); });
+  document.getElementById('center').addEventListener('change',e=>{ centered=e.target.checked; contours(); restart(); });
+  document.getElementById('play').addEventListener('click',e=>{ playing=!playing; e.target.textContent=playing?'Pause':'Play'; });
+  document.getElementById('restart').addEventListener('click',restart);
+  document.getElementById('newdata').addEventListener('click',newData);
+  newData(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
